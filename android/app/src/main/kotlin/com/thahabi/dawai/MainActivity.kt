@@ -1,4 +1,4 @@
-package com.example.medicine_reminder_app
+package com.thahabi.dawai
 
 import android.media.AudioAttributes
 import android.media.MediaPlayer
