@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.medicine_reminder_app"
+    namespace = "com.thahabi.dawai"
     // flutter_local_notifications يتطلب compileSdk 36 أو أحدث
     compileSdk = maxOf(flutter.compileSdkVersion, 36)
     ndkVersion = flutter.ndkVersion
@@ -18,17 +18,35 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.medicine_reminder_app"
+        applicationId = "com.thahabi.dawai"
         minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    val releaseKeystore = System.getenv("ANDROID_KEYSTORE_PATH")
+    val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+    val hasReleaseSigning = listOf(releaseKeystore, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
+    val requireReleaseSigning = System.getenv("REQUIRE_RELEASE_SIGNING") == "true"
+    check(!requireReleaseSigning || hasReleaseSigning) { "Release signing credentials are missing" }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("upload") {
+                storeFile = file(releaseKeystore!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: أضف مفتاح التوقيع الخاص بك قبل النشر
-            signingConfig = signingConfigs.getByName("debug")
+            // Debug signing is retained only for local/testing APK builds.
+            signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "upload" else "debug")
 
             // مُقلّص الموارد يحذف نغمة المنبه وأيقونة الإشعار لأنهما
             // مُشار إليهما من كود Dart فقط وليس من XML، فيتعطّل التنبيه كلياً.
