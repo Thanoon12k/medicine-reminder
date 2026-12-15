@@ -3,7 +3,7 @@ set -euo pipefail
 pkg=com.thahabi.dawai
 adb install -g build/app/outputs/flutter-apk/app-release.apk
 adb logcat -c
-adb shell am start -W -n "$pkg/.MainActivity"
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$pkg/.MainActivity"
 for _ in {1..45}; do
   due=$(adb logcat -d -s flutter:I | sed -n 's/.*DAWAI_DUE=\([0-9]*\).*/\1/p' | tail -1)
   [[ -n "$due" ]] && break
@@ -20,7 +20,12 @@ diagnostics() {
   adb logcat -d | grep -Ei 'ScheduledNotification|flutterlocalnotifications|com.thahabi.dawai|AndroidRuntime: FATAL' | cut -c1-200 | tail -18 || true
 }
 adb shell input keyevent KEYCODE_HOME
+# Allow PackageManager to persist first launch and permission grants before
+# the emulator's hard reboot. A stopped package cannot receive BOOT_COMPLETED.
+sleep 20
+adb shell sync
 diagnostics
+adb shell dumpsys package "$pkg" | grep 'stopped=false notLaunched=false'
 adb reboot
 timeout 105 adb wait-for-device
 for _ in {1..90}; do
@@ -29,7 +34,9 @@ for _ in {1..90}; do
 done
 adb shell wm dismiss-keyguard
 echo "Rebooted without reopening Dawai"
+sleep 6
 diagnostics
+adb shell dumpsys package "$pkg" | grep 'stopped=false notLaunched=false'
 for type in dose diagnostic; do
   expected=$due
   pattern='[1-9][0-9]{6,}'
