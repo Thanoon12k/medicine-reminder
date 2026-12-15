@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../core/format.dart';
@@ -21,18 +20,21 @@ class AlarmPayload {
     required this.patientId,
     required this.scheduledAt,
     required this.notificationId,
+    this.fireAt,
   });
 
   final int medicineId;
   final int patientId;
   final int scheduledAt;
   final int notificationId;
+  final int? fireAt;
 
   String encode() => jsonEncode(<String, Object?>{
     'm': medicineId,
     'p': patientId,
     't': scheduledAt,
     'n': notificationId,
+    if (fireAt != null) 'fire': fireAt,
   });
 
   static AlarmPayload? decode(String? raw) {
@@ -44,6 +46,7 @@ class AlarmPayload {
         medicineId: (data['m'] as num?)?.toInt() ?? 0,
         patientId: (data['p'] as num?)?.toInt() ?? 0,
         scheduledAt: (data['t'] as num?)?.toInt() ?? 0,
+        fireAt: (data['fire'] as num?)?.toInt(),
         notificationId: (data['n'] as num?)?.toInt() ?? 0,
       );
     } catch (_) {
@@ -76,8 +79,17 @@ class NotificationService {
   /// أقصى عدد إشعارات مجدولة في وقت واحد (حد النظام ٥٠٠).
   static const int maxScheduled = 380;
 
-  /// نطاق معرّفات إشعارات التأجيل.
-  static const int _snoozeIdBase = 900000;
+  static const int rebootTestId = 999998;
+
+  // Do not recycle a visible alarm's ID on every refresh. Tapping an old
+  // notification must never cancel a different upcoming dose.
+  static int _sequence = DateTime.now().microsecondsSinceEpoch % 2000000000;
+  static int _newId(Set<int> reserved) {
+    do {
+      _sequence = (_sequence + 1) % 2000000000;
+    } while (!reserved.add(1000000 + _sequence));
+    return 1000000 + _sequence;
+  }
 
   static bool _ready = false;
 
@@ -118,12 +130,6 @@ class NotificationService {
   }) async {
     if (_ready) return;
 
-    try {
-      _initTimezone();
-    } catch (e) {
-      debugPrint('تعذّر ضبط المنطقة الزمنية: $e');
-    }
-
     void handle(NotificationResponse response) {
       final AlarmPayload? payload = AlarmPayload.decode(response.payload);
       if (payload != null) onResponse(payload, response.actionId);
@@ -161,69 +167,6 @@ class NotificationService {
     }
 
     _ready = true;
-  }
-
-  static void _initTimezone() {
-    try {
-      tzdata.initializeTimeZones();
-      final Duration deviceOffset = DateTime.now().timeZoneOffset;
-
-      const List<String> preferred = <String>[
-        'Asia/Baghdad',
-        'Asia/Riyadh',
-        'Asia/Kuwait',
-        'Asia/Qatar',
-        'Asia/Bahrain',
-        'Asia/Dubai',
-        'Asia/Muscat',
-        'Asia/Aden',
-        'Africa/Cairo',
-        'Asia/Amman',
-        'Asia/Damascus',
-        'Asia/Beirut',
-        'Asia/Hebron',
-        'Africa/Khartoum',
-        'Africa/Tripoli',
-        'Africa/Tunis',
-        'Africa/Algiers',
-        'Africa/Casablanca',
-        'Asia/Tehran',
-        'Europe/Istanbul',
-        'Asia/Karachi',
-        'Asia/Kolkata',
-        'Europe/London',
-        'Europe/Berlin',
-        'Europe/Paris',
-        'America/New_York',
-        'America/Chicago',
-        'America/Los_Angeles',
-      ];
-
-      for (final String name in preferred) {
-        final tz.Location? loc = _tryLocation(name);
-        if (loc != null && tz.TZDateTime.now(loc).timeZoneOffset == deviceOffset) {
-          tz.setLocalLocation(loc);
-          return;
-        }
-      }
-
-      for (final tz.Location loc in tz.timeZoneDatabase.locations.values) {
-        if (tz.TZDateTime.now(loc).timeZoneOffset == deviceOffset) {
-          tz.setLocalLocation(loc);
-          return;
-        }
-      }
-    } catch (e) {
-      debugPrint('تعذّر ضبط المنطقة الزمنية: $e');
-    }
-  }
-
-  static tz.Location? _tryLocation(String name) {
-    try {
-      return tz.getLocation(name);
-    } catch (_) {
-      return null;
-    }
   }
 
   static Future<void> _createChannels() async {
@@ -422,7 +365,7 @@ class NotificationService {
 
   // ------------------------- الجدولة -------------------------
 
-  /// يلغي كل المواعيد المجدولة ويعيد بناءها من جديد.
+  /// تحديث التنبيهات في مكانها مع إبقاء اختبار الإقلاع مستقلاً.
   ///
   /// [groups] مجموعة واحدة لكل (مريض + وقت): كل أدوية المريض المستحقّة في
   /// نفس اللحظة تُنبَّه بتنبيه واحد بدل تنبيه لكل دواء.
@@ -446,67 +389,74 @@ class NotificationService {
           'صلاحية المنبهات الدقيقة غير مفعلة؛ التنبيهات البديلة قد تتأخر.';
     }
 
-    // Do not proceed if pending alarms cannot be removed: overlapping IDs
-    // and mixed generations would then become impossible to reason about.
-    try {
-      await _plugin.cancelAllPendingNotifications();
-    } catch (e) {
-      lastScheduleError = 'تعذّر تحديث جدول التنبيهات: $e';
-      debugPrint(lastScheduleError);
-      return;
+    final pending = await _plugin.pendingNotificationRequests();
+    final reserved = pending.map((p) => p.id).toSet();
+    final existing = <String, int>{};
+    final stale = <int>{};
+    for (final p in pending) {
+      if (p.id == rebootTestId) continue;
+      final payload = AlarmPayload.decode(p.payload);
+      if (payload == null) continue;
+      stale.add(p.id);
+      final fire = payload.fireAt ?? payload.scheduledAt;
+      existing['${payload.patientId}:${payload.scheduledAt}:$fire'] = p.id;
     }
 
-    final DateTime now = DateTime.now();
-    int id = 1;
-    int failures = 0;
-
-    for (final DoseGroup g in groups) {
-      if (id > maxScheduled) break;
-      if (!g.time.isAfter(now.add(const Duration(seconds: 5)))) continue;
-      final bool scheduled = await _scheduleGroup(
-        id: id,
-        group: g,
-        patientName: patientNames[g.patientId] ?? '',
-        at: g.time,
-        scheduledKey: g.scheduledAt,
-        exactAllowed: exactAllowed,
-      );
-      if (scheduled) {
-        lastScheduledCount++;
-      } else {
-        failures++;
-      }
-      id++;
+    final now = DateTime.now();
+    final plan = <({DoseGroup group, int key})>[
+      for (final group in groups.take(maxScheduled))
+        (group: group, key: group.scheduledAt),
+    ];
+    final deferred = <String, List<Snooze>>{};
+    for (final s in snoozes) {
+      final med = medicinesById[s.medicineId];
+      if (med == null || !med.active || med.patientId != s.patientId ||
+          s.fireAt <= now.millisecondsSinceEpoch) continue;
+      deferred.putIfAbsent('${s.patientId}:${s.scheduledAt}:${s.fireAt}',
+          () => <Snooze>[]).add(s);
     }
-
-    // Snoozes are stored in the DB, and must be restored after each rebuild.
-    final Map<String, List<Snooze>> snoozeGroups = <String, List<Snooze>>{};
-    for (final Snooze snooze in snoozes) {
-      if (!medicinesById.containsKey(snooze.medicineId)) continue;
-      final DateTime fire = DateTime.fromMillisecondsSinceEpoch(snooze.fireAt);
-      if (!fire.isAfter(now)) continue;
-      snoozeGroups
-          .putIfAbsent(
-            '${snooze.patientId}_${snooze.fireAt}',
-            () => <Snooze>[],
-          )
-          .add(snooze);
-    }
-
-    int snoozeIndex = 0;
-    for (final List<Snooze> list in snoozeGroups.values) {
-      if (snoozeIndex >= 40) break;
-      final Snooze first = list.first;
-      final bool scheduled = await _scheduleGroup(
-        id: _snoozeIdBase + snoozeIndex,
+    final ordered = deferred.values.toList()
+      ..sort((a, b) => a.first.fireAt.compareTo(b.first.fireAt));
+    for (final list in ordered.take(40)) {
+      final first = list.first;
+      plan.add((
         group: DoseGroup(
           patientId: first.patientId,
           time: DateTime.fromMillisecondsSinceEpoch(first.fireAt),
-          medicines: list.map((Snooze s) => medicinesById[s.medicineId]!).toList(),
+          medicines: list.map((s) => medicinesById[s.medicineId]!).toList(),
         ),
-        patientName: patientNames[first.patientId] ?? '',
-        at: DateTime.fromMillisecondsSinceEpoch(first.fireAt),
-        scheduledKey: first.scheduledAt,
+        key: first.scheduledAt,
+      ));
+    }
+    plan.sort((a, b) => a.group.time.compareTo(b.group.time));
+    final ids = <int>[];
+    for (final item in plan) {
+      final g = item.group;
+      final id = existing['${g.patientId}:${item.key}:${g.scheduledAt}']
+          ?? _newId(reserved);
+      stale.remove(id);
+      ids.add(id);
+    }
+
+    int failures = 0;
+    // Free only obsolete entries. Retain all other OS alarms even if the
+    // process stops during refresh, including those due in the next seconds.
+    for (final id in stale) {
+      try {
+        await _plugin.cancel(id: id);
+      } catch (_) {
+        failures++;
+      }
+    }
+    for (int i = 0; i < plan.length; i++) {
+      final item = plan[i];
+      final g = item.group;
+      final scheduled = await _scheduleGroup(
+        id: ids[i],
+        group: g,
+        patientName: patientNames[g.patientId] ?? '',
+        at: g.time,
+        scheduledKey: item.key,
         exactAllowed: exactAllowed,
       );
       if (scheduled) {
@@ -514,14 +464,15 @@ class NotificationService {
       } else {
         failures++;
       }
-      snoozeIndex++;
     }
     lastScheduleAt = DateTime.now();
 
     if (failures > 0) {
       lastScheduleError =
           'فشلت جدولة $failures تنبيهات. افتح أذونات المنبه وافحص إعدادات البطارية.';
-    } else if (groups.length > maxScheduled) {
+    } else if (!await notificationsEnabled()) {
+      lastScheduleError = 'إشعارات دوائي متوقفة. فعّلها من إعدادات الهاتف.';
+    } else if (groups.length > maxScheduled || ordered.length > 40) {
       lastScheduleError =
           'عدد المواعيد أكبر من السعة ($maxScheduled). جُدولت أقرب المواعيد فقط.';
     }
@@ -546,13 +497,19 @@ class NotificationService {
       patientId: group.patientId,
       scheduledAt: scheduledKey,
       notificationId: id,
+      fireAt: at.millisecondsSinceEpoch,
     );
 
+    // The wall time was constructed in the phone's local zone. Pass the
+    // same instant as UTC to Android, without guessing a zone from an offset.
     Future<void> schedule(AndroidScheduleMode mode) => _plugin.zonedSchedule(
       id: id,
       title: _title(group, patientName),
       body: _body(group, at),
-      scheduledDate: tz.TZDateTime.from(at, tz.local),
+      scheduledDate: tz.TZDateTime.from(
+        at.isAfter(DateTime.now()) ? at : DateTime.now().add(const Duration(seconds: 1)),
+        tz.UTC,
+      ),
       notificationDetails: _details(alarm: group.alarmMode),
       androidScheduleMode: mode,
       payload: payload.encode(),
@@ -576,6 +533,14 @@ class NotificationService {
       );
       return true;
     } catch (e) {
+      if (group.alarmMode) {
+        try {
+          await schedule(AndroidScheduleMode.exactAllowWhileIdle);
+          return true;
+        } catch (_) {
+          // A restricted device may reject both exact modes.
+        }
+      }
       // The permission can be revoked between the check and scheduling.
       // Keep an inexact reminder rather than losing the dose entirely.
       debugPrint('فشلت الجدولة الدقيقة $id، تجربة بديلة: $e');
@@ -595,22 +560,23 @@ class NotificationService {
   /// Test the actual scheduler; unlike showTest(), this can be tested after
   /// rebooting the phone without opening the app again.
   static Future<bool> scheduleRebootTest() async {
-    if (!_ready) return false;
+    if (!_ready || !await notificationsEnabled() || !await exactAlarmsAllowed()) {
+      return false;
+    }
     try {
       await _plugin.zonedSchedule(
-        id: 999998,
+        id: rebootTestId,
         title: 'اختبار المنبه بعد إعادة التشغيل',
         body: 'إذا وصلك هذا التنبيه بعد إطفاء الهاتف وتشغيله، فالجدولة تعمل.',
         scheduledDate: tz.TZDateTime.from(
           DateTime.now().add(const Duration(minutes: 3)),
-          tz.local,
+          tz.UTC,
         ),
         notificationDetails: _details(alarm: true),
-        androidScheduleMode: await exactAlarmsAllowed()
-            ? AndroidScheduleMode.alarmClock
-            : AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: AndroidScheduleMode.alarmClock,
       );
-      return true;
+      return (await _plugin.pendingNotificationRequests())
+          .any((p) => p.id == rebootTestId);
     } catch (e) {
       lastScheduleError = 'تعذّر جدولة اختبار إعادة التشغيل: $e';
       debugPrint(lastScheduleError);

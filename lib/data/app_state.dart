@@ -251,12 +251,16 @@ class AppState extends ChangeNotifier {
   }
 
   /// مجموعات المواعيد القادمة: مجموعة واحدة لكل (مريض + وقت).
-  List<DoseGroup> upcomingGroups({int daysAhead = 10}) {
-    final DateTime now = DateTime.now();
+  List<DoseGroup> upcomingGroups({
+    int daysAhead = 10,
+    DateTime? from,
+    Set<String> recorded = const <String>{},
+  }) {
+    final DateTime now = from ?? DateTime.now();
     final Map<String, DoseGroup> groups = <String, DoseGroup>{};
 
     for (int d = 0; d < daysAhead; d++) {
-      final DateTime day = Fmt.dateOnly(now.add(Duration(days: d)));
+      final DateTime day = DateTime(now.year, now.month, now.day + d);
       for (final Medicine m in medicines) {
         if (m.id == null) continue;
         if (!m.activeOnDay(day)) continue;
@@ -270,6 +274,7 @@ class AppState extends ChangeNotifier {
             minutes % 60,
           );
           if (!t.isAfter(now)) continue;
+          if (recorded.contains('${m.id}_${t.millisecondsSinceEpoch}')) continue;
           final String key = '${m.patientId}_${t.millisecondsSinceEpoch}';
           groups
               .putIfAbsent(
@@ -319,11 +324,15 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> snoozeGroup(List<DoseOccurrence> group, {int? minutes}) async {
-    for (final DoseOccurrence o in group) {
-      if (o.isPending) {
-        await snoozeDose(o.medicine, o.time, minutes: minutes);
-      }
+    final fireAt = DateTime.now()
+        .add(Duration(minutes: minutes ?? snoozeMinutes))
+        .millisecondsSinceEpoch;
+    for (final o in group) {
+      if (!o.isPending || o.medicine.id == null) continue;
+      await _saveSnooze(o.medicine, o.time, fireAt);
     }
+    await reschedule();
+    notifyListeners();
   }
 
   // ------------------------- تسجيل الجرعات -------------------------
@@ -389,20 +398,23 @@ class AppState extends ChangeNotifier {
 
   Future<void> snoozeDose(Medicine m, DateTime scheduled, {int? minutes}) async {
     if (m.id == null) return;
-    final int mins = minutes ?? snoozeMinutes;
+    await _saveSnooze(m, scheduled, DateTime.now()
+        .add(Duration(minutes: minutes ?? snoozeMinutes))
+        .millisecondsSinceEpoch);
+    await reschedule();
+    notifyListeners();
+  }
+
+  Future<void> _saveSnooze(Medicine m, DateTime scheduled, int fireAt) async {
     await _db.clearSnoozeFor(m.id!, scheduled.millisecondsSinceEpoch);
     await _db.addSnooze(
       Snooze(
         medicineId: m.id!,
         patientId: m.patientId,
         scheduledAt: scheduled.millisecondsSinceEpoch,
-        fireAt: DateTime.now()
-            .add(Duration(minutes: mins))
-            .millisecondsSinceEpoch,
+        fireAt: fireAt,
       ),
     );
-    await reschedule();
-    notifyListeners();
   }
 
   // ------------------------- الإحصاءات -------------------------
@@ -456,11 +468,15 @@ class AppState extends ChangeNotifier {
   // alarms while another rebuild was still scheduling them.
   Future<void> _scheduleQueue = Future<void>.value();
   DateTime? _lastScheduleAttempt;
+  Duration? _lastOffset;
 
   Future<void> reschedule({int daysAhead = 90, bool force = true}) {
     // Re-entering the app should not cancel/recreate hundreds of alarms.
     if (!force &&
         _lastScheduleAttempt != null &&
+        NotificationService.lastScheduleError == null &&
+        _lastOffset == DateTime.now().timeZoneOffset &&
+        !DateTime.now().isBefore(_lastScheduleAttempt!) &&
         DateTime.now().difference(_lastScheduleAttempt!) <
             const Duration(minutes: 20)) {
       return _scheduleQueue;
@@ -468,12 +484,26 @@ class AppState extends ChangeNotifier {
 
     final Future<void> next = _scheduleQueue.then((_) async {
       _lastScheduleAttempt = DateTime.now();
+      _lastOffset = _lastScheduleAttempt!.timeZoneOffset;
       try {
         await _db.purgeOldSnoozes();
+        final now = DateTime.now();
+        final logs = await _db.logsBetween(
+          now.millisecondsSinceEpoch,
+          DateTime(now.year, now.month, now.day + daysAhead).millisecondsSinceEpoch,
+        );
+        final deferred = await _db.snoozes();
         await NotificationService.rescheduleAll(
-          groups: upcomingGroups(daysAhead: daysAhead),
+          groups: upcomingGroups(
+            daysAhead: daysAhead,
+            from: now,
+            recorded: {
+              for (final l in logs) '${l.medicineId}_${l.scheduledAt}',
+              for (final s in deferred) '${s.medicineId}_${s.scheduledAt}',
+            },
+          ),
           patientNames: patientNames,
-          snoozes: await _db.snoozes(),
+          snoozes: deferred,
           medicinesById: medicinesById,
         );
       } catch (e) {
