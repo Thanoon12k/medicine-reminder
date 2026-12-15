@@ -4,7 +4,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- منبهات دقيقة في وقتها بالضبط -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
     <!-- شاشة المنبه الكاملة فوق شاشة القفل -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <!-- إعادة جدولة المنبهات بعد إعادة تشغيل الهاتف -->
