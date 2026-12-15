@@ -37,6 +37,20 @@ class MainActivity : FlutterActivity() {
                         stopAlarm()
                         result.success(true)
                     }
+                    "flushSchedule" -> {
+                        // flutter_local_notifications 22.x writes via apply().
+                        // commit() waits for earlier async writes to the same
+                        // preferences, including a reboot immediately after save.
+                        val context = applicationContext
+                        Thread {
+                            val ok = runCatching {
+                                context.getSharedPreferences(
+                                    "scheduled_notifications", MODE_PRIVATE
+                                ).edit().commit()
+                            }.getOrDefault(false)
+                            runOnUiThread { result.success(ok) }
+                        }.start()
+                    }
                     "isPlaying" -> result.success(player?.isPlaying == true)
                     else -> result.notImplemented()
                 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -80,6 +81,19 @@ class NotificationService {
   static const int maxScheduled = 380;
 
   static const int rebootTestId = 999998;
+
+  static Future<bool> _flushSchedule() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      return await const MethodChannel('dawaii/alarm')
+              .invokeMethod<bool>('flushSchedule') ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
 
   // Do not recycle a visible alarm's ID on every refresh. Tapping an old
   // notification must never cancel a different upcoming dose.
@@ -465,11 +479,14 @@ class NotificationService {
         failures++;
       }
     }
+    final persisted = await _flushSchedule();
     lastScheduleAt = DateTime.now();
 
     if (failures > 0) {
       lastScheduleError =
           'فشلت جدولة $failures تنبيهات. افتح أذونات المنبه وافحص إعدادات البطارية.';
+    } else if (!persisted) {
+      lastScheduleError = 'تعذّر تأكيد حفظ التنبيهات بعد إعادة التشغيل.';
     } else if (!await notificationsEnabled()) {
       lastScheduleError = 'إشعارات دوائي متوقفة. فعّلها من إعدادات الهاتف.';
     } else if (groups.length > maxScheduled || ordered.length > 40) {
@@ -575,6 +592,7 @@ class NotificationService {
         notificationDetails: _details(alarm: true),
         androidScheduleMode: AndroidScheduleMode.alarmClock,
       );
+      if (!await _flushSchedule()) return false;
       return (await _plugin.pendingNotificationRequests())
           .any((p) => p.id == rebootTestId);
     } catch (e) {

@@ -13,7 +13,14 @@ if [[ -z "$due" ]]; then
   adb logcat -d -s flutter:I AndroidRuntime:E | tail -70
   exit 1
 fi
+diagnostics() {
+  echo "Expected Unix time $due. Device now $(adb shell date +%s)"
+  adb shell dumpsys alarm | grep -F "$pkg" | head -20 || true
+  adb shell dumpsys package "$pkg" | grep -E 'stopped=|BOOT_COMPLETED|EXACT_ALARM|POST_NOTIFICATIONS' | head -12 || true
+  adb logcat -d | grep -Ei 'ScheduledNotification|flutterlocalnotifications|com.thahabi.dawai|AndroidRuntime: FATAL' | cut -c1-200 | tail -18 || true
+}
 adb shell input keyevent KEYCODE_HOME
+diagnostics
 adb reboot
 timeout 105 adb wait-for-device
 for _ in {1..90}; do
@@ -22,7 +29,7 @@ for _ in {1..90}; do
 done
 adb shell wm dismiss-keyguard
 echo "Rebooted without reopening Dawai"
-adb shell dumpsys alarm | grep -F "$pkg" | head -15 || true
+diagnostics
 for type in dose diagnostic; do
   expected=$due
   pattern='[1-9][0-9]{6,}'
@@ -40,7 +47,8 @@ for type in dose diagnostic; do
       break
     fi
     if (( now > expected+15 )); then
-      grep -F "$pkg" /tmp/dawai-notifications | head -12 || true
+      diagnostics
+      grep -F "$pkg" /tmp/dawai-notifications | cut -c1-190 | head -12 || true
       adb logcat -d -s AndroidRuntime:E | tail -50
       exit 1
     fi
