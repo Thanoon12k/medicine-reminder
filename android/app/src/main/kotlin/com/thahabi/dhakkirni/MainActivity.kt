@@ -1,5 +1,6 @@
 package com.thahabi.dhakkirni
 
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
@@ -26,6 +27,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dhakkirni/privacy")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "openPolicy") {
+                    result.notImplemented()
+                } else {
+                    val opened = runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://thanoon12k.github.io/medicine-reminder/privacy-policy.html")))
+                        true
+                    }.getOrDefault(false)
+                    result.success(opened)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
