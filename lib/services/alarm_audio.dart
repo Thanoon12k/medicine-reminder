@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 class AlarmAudio {
   AlarmAudio._();
 
-  static const MethodChannel _channel = MethodChannel('dawaii/alarm');
+  static const MethodChannel _channel = MethodChannel('dhakkirni/alarm');
 
   static bool playing = false;
 

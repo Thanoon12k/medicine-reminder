@@ -1,5 +1,5 @@
-name: medicine_reminder_app
-description: "تطبيق التذكير بالدواء - يعمل بدون إنترنت"
+name: dhakkirni
+description: "ذكرني - تذكيرات ومهام يومية تعمل بدون إنترنت"
 publish_to: 'none'
 
 # رقم البناء أعلى من نسخ split-per-abi السابقة (١٠٠١+) حتى لا يرفض

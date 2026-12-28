@@ -43,7 +43,7 @@ jobs:
       - name: Retain APK for download
         uses: actions/upload-artifact@v4
         with:
-          name: dawaai-android-apk
+          name: dhakkirni-android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
           if-no-files-found: error

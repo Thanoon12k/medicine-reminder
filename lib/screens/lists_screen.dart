@@ -7,8 +7,8 @@ import '../data/app_state.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
 
-class PatientsScreen extends StatelessWidget {
-  const PatientsScreen({super.key, this.firstRun = false});
+class ListsScreen extends StatelessWidget {
+  const ListsScreen({super.key, this.firstRun = false});
 
   final bool firstRun;
 
@@ -17,13 +17,13 @@ class PatientsScreen extends StatelessWidget {
     return AnimatedBuilder(
       animation: appState,
       builder: (BuildContext context, Widget? _) {
-        final List<Patient> patients = appState.patients;
+        final List<ReminderCategory> categories = appState.categories;
         return AppBackground(
           child: Scaffold(
             backgroundColor: Colors.transparent,
             appBar: AppBar(
               automaticallyImplyLeading: !firstRun,
-              title: Text(firstRun ? 'أهلاً بك' : 'المرضى'),
+              title: Text(firstRun ? 'أهلاً بك في ذكرني' : 'القوائم'),
             ),
             body: SafeArea(
               top: false,
@@ -36,13 +36,13 @@ class PatientsScreen extends StatelessWidget {
                       child: Column(
                         children: <Widget>[
                           Icon(
-                            Icons.medication_outlined,
+                            Icons.edit_note_rounded,
                             size: 64,
                             color: AppColors.primary,
                           ),
                           SizedBox(height: 14),
                           Text(
-                            'تطبيق التذكير بالدواء',
+                            'ذكرني — تذكيراتك اليومية',
                             style: TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.w800,
@@ -51,8 +51,8 @@ class PatientsScreen extends StatelessWidget {
                           SizedBox(height: 10),
                           Text(
                             'يعمل بدون إنترنت نهائياً.\n'
-                            'ابدأ بإضافة اسم المريض، ثم أضف أدويته وأوقاتها، '
-                            'وكل حبة تأخذها ستنزل في العلبة.',
+                            'ابدأ بإنشاء قائمة (مثل: البيت أو العمل)، ثم أضف تذكيراتك '
+                            'وأوقاتها، وكل تذكير تنجزه ينزل كشارة في جرّة الإنجاز.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 18,
@@ -65,17 +65,17 @@ class PatientsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 20),
                   ],
-                  ...patients.map(
-                    (Patient p) => Padding(
+                  ...categories.map(
+                    (ReminderCategory p) => Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: _PatientCard(patient: p),
+                      child: _CategoryCard(category: p),
                     ),
                   ),
                   const SizedBox(height: 8),
                   BigButton(
-                    label: patients.isEmpty ? 'إضافة أول مريض' : 'إضافة مريض',
-                    icon: Icons.person_add_alt_1,
-                    onPressed: () => _editPatient(context, null),
+                    label: categories.isEmpty ? 'إنشاء أول قائمة' : 'قائمة جديدة',
+                    icon: Icons.playlist_add_rounded,
+                    onPressed: () => _editCategory(context, null),
                   ),
                 ],
               ),
@@ -87,36 +87,36 @@ class PatientsScreen extends StatelessWidget {
   }
 }
 
-class _PatientCard extends StatelessWidget {
-  const _PatientCard({required this.patient});
-  final Patient patient;
+class _CategoryCard extends StatelessWidget {
+  const _CategoryCard({required this.category});
+  final ReminderCategory category;
 
   @override
   Widget build(BuildContext context) {
-    final bool selected = appState.currentPatient?.id == patient.id;
-    final int medCount = appState.medicines
-        .where((Medicine m) => m.patientId == patient.id)
+    final bool selected = appState.currentCategory?.id == category.id;
+    final int count = appState.reminders
+        .where((Reminder m) => m.categoryId == category.id)
         .length;
-    final List<DoseOccurrence> today = appState.occurrencesForDay(
+    final List<Occurrence> today = appState.occurrencesForDay(
       DateTime.now(),
-      patientId: patient.id,
+      categoryId: category.id,
     );
-    final int done = today.where((DoseOccurrence o) => o.isTaken).length;
+    final int done = today.where((Occurrence o) => o.isDone).length;
 
     return SoftCard(
       borderColor: selected ? AppColors.primary : AppColors.line,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       onTap: () async {
-        await appState.setCurrentPatient(patient.id!);
+        await appState.setCurrentCategory(category.id!);
         if (context.mounted) Navigator.maybePop(context);
       },
       child: Row(
         children: <Widget>[
           CircleAvatar(
             radius: 28,
-            backgroundColor: patientColorAt(patient.colorIndex),
+            backgroundColor: categoryColorAt(category.colorIndex),
             child: Text(
-              patient.name.isEmpty ? '؟' : patient.name.substring(0, 1),
+              category.name.isEmpty ? '؟' : category.name.substring(0, 1),
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 24,
@@ -130,7 +130,7 @@ class _PatientCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  patient.name,
+                  category.name,
                   style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
@@ -139,8 +139,8 @@ class _PatientCard extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   today.isEmpty
-                      ? '${Fmt.n(medCount)} دواء'
-                      : '${Fmt.n(medCount)} دواء • اليوم ${Fmt.n(done)} من ${Fmt.n(today.length)}',
+                      ? '${Fmt.n(count)} تذكير'
+                      : '${Fmt.n(count)} تذكير • اليوم ${Fmt.n(done)} من ${Fmt.n(today.length)}',
                   style: const TextStyle(fontSize: 16, color: AppColors.muted),
                 ),
               ],
@@ -159,17 +159,17 @@ class _PatientCard extends StatelessWidget {
             icon: const Icon(Icons.more_vert, size: 28),
             onSelected: (String value) async {
               if (value == 'edit') {
-                await _editPatient(context, patient);
+                await _editCategory(context, category);
               } else if (value == 'delete') {
                 final bool ok = await confirmAr(
                   context,
-                  title: 'حذف المريض',
+                  title: 'حذف القائمة',
                   message:
-                      'سيُحذف ${patient.name} مع كل أدويته وسجل جرعاته. هل أنت متأكد؟',
+                      'ستُحذف قائمة «${category.name}» مع كل تذكيراتها وسجل إنجازها. هل أنت متأكد؟',
                   yes: 'حذف',
                   danger: true,
                 );
-                if (ok) await appState.deletePatient(patient.id!);
+                if (ok) await appState.deleteCategory(category.id!);
               }
             },
             itemBuilder: (BuildContext context) => const <PopupMenuEntry<String>>[
@@ -192,17 +192,17 @@ class _PatientCard extends StatelessWidget {
   }
 }
 
-Future<void> _editPatient(BuildContext context, Patient? existing) async {
+Future<void> _editCategory(BuildContext context, ReminderCategory? existing) async {
   final TextEditingController controller = TextEditingController(
     text: existing?.name ?? '',
   );
-  int colorIndex = existing?.colorIndex ?? appState.patients.length;
+  int colorIndex = existing?.colorIndex ?? appState.categories.length;
 
   final bool? saved = await showDialog<bool>(
     context: context,
     builder: (BuildContext context) => StatefulBuilder(
       builder: (BuildContext context, StateSetter setState) => AlertDialog(
-        title: Text(existing == null ? 'مريض جديد' : 'تعديل المريض'),
+        title: Text(existing == null ? 'قائمة جديدة' : 'تعديل القائمة'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -212,23 +212,23 @@ Future<void> _editPatient(BuildContext context, Patient? existing) async {
               textInputAction: TextInputAction.done,
               style: const TextStyle(fontSize: 20),
               decoration: const InputDecoration(
-                hintText: 'اسم المريض',
-                prefixIcon: Icon(Icons.person_outline),
+                hintText: 'اسم القائمة (مثال: البيت)',
+                prefixIcon: Icon(Icons.list_alt_rounded),
               ),
             ),
             const SizedBox(height: 18),
             Wrap(
               spacing: 10,
               runSpacing: 10,
-              children: List<Widget>.generate(kPatientColors.length, (int i) {
-                final bool sel = i == colorIndex % kPatientColors.length;
+              children: List<Widget>.generate(kCategoryColors.length, (int i) {
+                final bool sel = i == colorIndex % kCategoryColors.length;
                 return GestureDetector(
                   onTap: () => setState(() => colorIndex = i),
                   child: Container(
                     width: 46,
                     height: 46,
                     decoration: BoxDecoration(
-                      color: kPatientColors[i],
+                      color: kCategoryColors[i],
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: sel ? AppColors.ink : Colors.transparent,
@@ -264,10 +264,10 @@ Future<void> _editPatient(BuildContext context, Patient? existing) async {
     final String name = controller.text.trim();
     if (name.isEmpty) return;
     if (existing == null) {
-      final int id = await appState.addPatient(name, colorIndex);
-      await appState.setCurrentPatient(id);
+      final int id = await appState.addCategory(name, colorIndex);
+      await appState.setCurrentCategory(id);
     } else {
-      await appState.updatePatient(
+      await appState.updateCategory(
         existing.copyWith(name: name, colorIndex: colorIndex),
       );
     }

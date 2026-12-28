@@ -12,15 +12,15 @@ class AppState extends ChangeNotifier {
 
   final AppDb _db = AppDb.instance;
 
-  List<Patient> patients = <Patient>[];
-  List<Medicine> medicines = <Medicine>[];
+  List<ReminderCategory> categories = <ReminderCategory>[];
+  List<Reminder> reminders = <Reminder>[];
 
-  /// سجل جرعات المريض الحالي (الأحدث أولاً).
-  List<DoseLog> patientLogs = <DoseLog>[];
+  /// سجل إنجاز القائمة الحالية (الأحدث أولاً).
+  List<DoneLog> categoryLogs = <DoneLog>[];
 
-  final Map<String, DoseLog> _logIndex = <String, DoseLog>{};
+  final Map<String, DoneLog> _logIndex = <String, DoneLog>{};
 
-  int? currentPatientId;
+  int? currentCategoryId;
   bool loaded = false;
 
   // ------------------------- الإعدادات -------------------------
@@ -28,45 +28,45 @@ class AppState extends ChangeNotifier {
   double textScale = 1.0;
   bool defaultAlarmMode = true;
 
-  /// نطق اسم الدواء صوتياً عند المنبه (إن كانت العربية مثبّتة في الجهاز).
+  /// نطق عنوان التذكير صوتياً عند المنبه (إن كانت العربية مثبّتة في الجهاز).
   bool voiceEnabled = true;
 
-  /// مفتاح آخر جرعة أُضيفت — لتشغيل حركة سقوط الحبة داخل العلبة.
+  /// مفتاح آخر إنجاز أُضيف — لتشغيل حركة سقوط النجمة داخل الجرّة.
   String? lastDropKey;
 
-  Patient? get currentPatient {
-    if (patients.isEmpty) return null;
-    for (final Patient p in patients) {
-      if (p.id == currentPatientId) return p;
+  ReminderCategory? get currentCategory {
+    if (categories.isEmpty) return null;
+    for (final ReminderCategory p in categories) {
+      if (p.id == currentCategoryId) return p;
     }
-    return patients.first;
+    return categories.first;
   }
 
-  List<Medicine> get currentMedicines {
-    final int? pid = currentPatient?.id;
-    if (pid == null) return <Medicine>[];
-    return medicines.where((Medicine m) => m.patientId == pid).toList();
+  List<Reminder> get currentReminders {
+    final int? pid = currentCategory?.id;
+    if (pid == null) return <Reminder>[];
+    return reminders.where((Reminder m) => m.categoryId == pid).toList();
   }
 
-  Map<int, String> get patientNames => <int, String>{
-    for (final Patient p in patients)
+  Map<int, String> get categoryNames => <int, String>{
+    for (final ReminderCategory p in categories)
       if (p.id != null) p.id!: p.name,
   };
 
-  Map<int, Medicine> get medicinesById => <int, Medicine>{
-    for (final Medicine m in medicines)
+  Map<int, Reminder> get remindersById => <int, Reminder>{
+    for (final Reminder m in reminders)
       if (m.id != null) m.id!: m,
   };
 
-  Medicine? medicineById(int id) {
-    for (final Medicine m in medicines) {
+  Reminder? reminderById(int id) {
+    for (final Reminder m in reminders) {
       if (m.id == id) return m;
     }
     return null;
   }
 
-  Patient? patientById(int id) {
-    for (final Patient p in patients) {
+  ReminderCategory? categoryById(int id) {
+    for (final ReminderCategory p in categories) {
       if (p.id == id) return p;
     }
     return null;
@@ -80,12 +80,12 @@ class AppState extends ChangeNotifier {
     textScale = double.tryParse(settings['text_scale'] ?? '1.0') ?? 1.0;
     defaultAlarmMode = (settings['default_alarm'] ?? '1') == '1';
     voiceEnabled = (settings['voice_enabled'] ?? '1') == '1';
-    currentPatientId = int.tryParse(settings['current_patient'] ?? '');
+    currentCategoryId = int.tryParse(settings['current_category'] ?? '');
 
-    patients = await _db.patients();
-    medicines = await _db.medicines();
-    if (currentPatientId == null && patients.isNotEmpty) {
-      currentPatientId = patients.first.id;
+    categories = await _db.categories();
+    reminders = await _db.reminders();
+    if (currentCategoryId == null && categories.isNotEmpty) {
+      currentCategoryId = categories.first.id;
     }
     await _loadLogs();
     await _db.purgeOldSnoozes();
@@ -95,105 +95,105 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _loadLogs() async {
-    final int? pid = currentPatient?.id;
+    final int? pid = currentCategory?.id;
     _logIndex.clear();
     if (pid == null) {
-      patientLogs = <DoseLog>[];
+      categoryLogs = <DoneLog>[];
       return;
     }
-    patientLogs = await _db.logsForPatient(pid);
-    for (final DoseLog log in patientLogs) {
-      _logIndex['${log.medicineId}_${log.scheduledAt}'] = log;
+    categoryLogs = await _db.logsForCategory(pid);
+    for (final DoneLog log in categoryLogs) {
+      _logIndex['${log.reminderId}_${log.scheduledAt}'] = log;
     }
   }
 
   Future<void> _refresh() async {
-    patients = await _db.patients();
-    medicines = await _db.medicines();
+    categories = await _db.categories();
+    reminders = await _db.reminders();
     await _loadLogs();
     notifyListeners();
   }
 
-  // ------------------------- المرضى -------------------------
+  // ------------------------- القوائم -------------------------
 
-  Future<void> setCurrentPatient(int id) async {
-    currentPatientId = id;
-    await _db.setSetting('current_patient', '$id');
+  Future<void> setCurrentCategory(int id) async {
+    currentCategoryId = id;
+    await _db.setSetting('current_category', '$id');
     await _loadLogs();
     notifyListeners();
   }
 
-  Future<int> addPatient(String name, int colorIndex) async {
-    final int id = await _db.insertPatient(
-      Patient(name: name.trim(), colorIndex: colorIndex),
+  Future<int> addCategory(String name, int colorIndex) async {
+    final int id = await _db.insertCategory(
+      ReminderCategory(name: name.trim(), colorIndex: colorIndex),
     );
-    patients = await _db.patients();
-    currentPatientId ??= id;
-    await _db.setSetting('current_patient', '${currentPatientId ?? id}');
+    categories = await _db.categories();
+    currentCategoryId ??= id;
+    await _db.setSetting('current_category', '${currentCategoryId ?? id}');
     notifyListeners();
     return id;
   }
 
-  Future<void> updatePatient(Patient patient) async {
-    await _db.updatePatient(patient);
+  Future<void> updateCategory(ReminderCategory category) async {
+    await _db.updateCategory(category);
     await _refresh();
     await reschedule();
   }
 
-  Future<void> deletePatient(int id) async {
-    await _db.deletePatient(id);
-    patients = await _db.patients();
-    medicines = await _db.medicines();
-    if (currentPatientId == id) {
-      currentPatientId = patients.isNotEmpty ? patients.first.id : null;
-      await _db.setSetting('current_patient', '${currentPatientId ?? ''}');
+  Future<void> deleteCategory(int id) async {
+    await _db.deleteCategory(id);
+    categories = await _db.categories();
+    reminders = await _db.reminders();
+    if (currentCategoryId == id) {
+      currentCategoryId = categories.isNotEmpty ? categories.first.id : null;
+      await _db.setSetting('current_category', '${currentCategoryId ?? ''}');
     }
     await _loadLogs();
     notifyListeners();
     await reschedule();
   }
 
-  // ------------------------- الأدوية -------------------------
+  // ------------------------- التذكيرات -------------------------
 
-  Future<void> saveMedicine(Medicine m) async {
+  Future<void> saveReminder(Reminder m) async {
     if (m.id == null) {
-      await _db.insertMedicine(m);
+      await _db.insertReminder(m);
     } else {
-      await _db.updateMedicine(m);
+      await _db.updateReminder(m);
     }
     await _refresh();
     await reschedule();
   }
 
-  Future<void> deleteMedicine(int id) async {
-    await _db.deleteMedicine(id);
+  Future<void> deleteReminder(int id) async {
+    await _db.deleteReminder(id);
     await _refresh();
     await reschedule();
   }
 
-  /// إضافة كمية جديدة إلى مخزون الدواء (تعبئة).
-  Future<void> refill(Medicine m, int units) async {
-    final Medicine updated = m.copyWith(
-      totalUnits: m.totalUnits + units,
-      remainingUnits: m.remainingUnits + units,
+  /// زيادة الهدف بعدد مرات إضافية.
+  Future<void> extendGoal(Reminder m, int units) async {
+    final Reminder updated = m.copyWith(
+      goalCount: m.goalCount + units,
+      remainingCount: m.remainingCount + units,
     );
-    await _db.updateMedicine(updated);
+    await _db.updateReminder(updated);
     await _refresh();
     await reschedule();
   }
 
   // ------------------------- المواعيد -------------------------
 
-  DoseLog? logFor(int medicineId, DateTime scheduled) =>
-      _logIndex['${medicineId}_${scheduled.millisecondsSinceEpoch}'];
+  DoneLog? logFor(int reminderId, DateTime scheduled) =>
+      _logIndex['${reminderId}_${scheduled.millisecondsSinceEpoch}'];
 
-  /// كل مواعيد يوم معيّن للمريض الحالي، مرتبة حسب الوقت.
-  List<DoseOccurrence> occurrencesForDay(DateTime day, {int? patientId}) {
-    final int? pid = patientId ?? currentPatient?.id;
-    if (pid == null) return <DoseOccurrence>[];
-    final List<DoseOccurrence> out = <DoseOccurrence>[];
-    for (final Medicine m in medicines) {
-      if (m.patientId != pid) continue;
+  /// كل مواعيد يوم معيّن للقائمة الحالية، مرتبة حسب الوقت.
+  List<Occurrence> occurrencesForDay(DateTime day, {int? categoryId}) {
+    final int? pid = categoryId ?? currentCategory?.id;
+    if (pid == null) return <Occurrence>[];
+    final List<Occurrence> out = <Occurrence>[];
+    for (final Reminder m in reminders) {
+      if (m.categoryId != pid) continue;
       if (!m.activeOnDay(day)) continue;
       for (final int minutes in m.times) {
         final DateTime t = DateTime(
@@ -204,26 +204,26 @@ class AppState extends ChangeNotifier {
           minutes % 60,
         );
         out.add(
-          DoseOccurrence(
-            medicine: m,
+          Occurrence(
+            reminder: m,
             time: t,
             log: m.id == null ? null : logFor(m.id!, t),
           ),
         );
       }
     }
-    out.sort((DoseOccurrence a, DoseOccurrence b) => a.time.compareTo(b.time));
+    out.sort((Occurrence a, Occurrence b) => a.time.compareTo(b.time));
     return out;
   }
 
-  /// مواعيد اليوم للمريض الحالي.
-  List<DoseOccurrence> get todayOccurrences =>
+  /// مواعيد اليوم للقائمة الحالية.
+  List<Occurrence> get todayOccurrences =>
       occurrencesForDay(DateTime.now());
 
-  /// أقرب موعد قادم اليوم لم يُؤخذ بعد.
-  DoseOccurrence? get nextDose {
+  /// أقرب موعد قادم اليوم لم يُنجز بعد.
+  Occurrence? get nextOccurrence {
     final DateTime now = DateTime.now();
-    for (final DoseOccurrence o in todayOccurrences) {
+    for (final Occurrence o in todayOccurrences) {
       if (o.isPending && o.time.isAfter(now)) return o;
     }
     return null;
@@ -231,40 +231,40 @@ class AppState extends ChangeNotifier {
 
   // ------------------------- التجميع -------------------------
 
-  /// كل أدوية مريض معيّن المستحقّة في لحظة واحدة بالضبط.
-  List<DoseOccurrence> occurrencesAt(int patientId, DateTime time) {
-    final List<DoseOccurrence> out = <DoseOccurrence>[];
-    for (final Medicine m in medicines) {
-      if (m.patientId != patientId || m.id == null) continue;
+  /// كل تذكيرات قائمة معيّنة المستحقّة في لحظة واحدة بالضبط.
+  List<Occurrence> occurrencesAt(int categoryId, DateTime time) {
+    final List<Occurrence> out = <Occurrence>[];
+    for (final Reminder m in reminders) {
+      if (m.categoryId != categoryId || m.id == null) continue;
       if (!m.activeOnDay(time)) continue;
       final int minutes = time.hour * 60 + time.minute;
       if (!m.times.contains(minutes)) continue;
       out.add(
-        DoseOccurrence(medicine: m, time: time, log: logFor(m.id!, time)),
+        Occurrence(reminder: m, time: time, log: logFor(m.id!, time)),
       );
     }
     out.sort(
-      (DoseOccurrence a, DoseOccurrence b) =>
-          a.medicine.name.compareTo(b.medicine.name),
+      (Occurrence a, Occurrence b) =>
+          a.reminder.name.compareTo(b.reminder.name),
     );
     return out;
   }
 
-  /// مجموعات المواعيد القادمة: مجموعة واحدة لكل (مريض + وقت).
-  List<DoseGroup> upcomingGroups({
+  /// مجموعات المواعيد القادمة: مجموعة واحدة لكل (قائمة + وقت).
+  List<ReminderGroup> upcomingGroups({
     int daysAhead = 10,
     DateTime? from,
     Set<String> recorded = const <String>{},
   }) {
     final DateTime now = from ?? DateTime.now();
-    final Map<String, DoseGroup> groups = <String, DoseGroup>{};
+    final Map<String, ReminderGroup> groups = <String, ReminderGroup>{};
 
     for (int d = 0; d < daysAhead; d++) {
       final DateTime day = DateTime(now.year, now.month, now.day + d);
-      for (final Medicine m in medicines) {
+      for (final Reminder m in reminders) {
         if (m.id == null) continue;
         if (!m.activeOnDay(day)) continue;
-        if (m.totalUnits > 0 && m.remainingUnits <= 0) continue;
+        if (m.goalCount > 0 && m.remainingCount <= 0) continue;
         for (final int minutes in m.times) {
           final DateTime t = DateTime(
             day.year,
@@ -275,84 +275,83 @@ class AppState extends ChangeNotifier {
           );
           if (!t.isAfter(now)) continue;
           if (recorded.contains('${m.id}_${t.millisecondsSinceEpoch}')) continue;
-          final String key = '${m.patientId}_${t.millisecondsSinceEpoch}';
+          final String key = '${m.categoryId}_${t.millisecondsSinceEpoch}';
           groups
               .putIfAbsent(
                 key,
-                () => DoseGroup(
-                  patientId: m.patientId,
+                () => ReminderGroup(
+                  categoryId: m.categoryId,
                   time: t,
-                  medicines: <Medicine>[],
+                  reminders: <Reminder>[],
                 ),
               )
-              .medicines
+              .reminders
               .add(m);
         }
       }
     }
 
-    final List<DoseGroup> out = groups.values.toList();
-    out.sort((DoseGroup a, DoseGroup b) => a.time.compareTo(b.time));
+    final List<ReminderGroup> out = groups.values.toList();
+    out.sort((ReminderGroup a, ReminderGroup b) => a.time.compareTo(b.time));
     return out;
   }
 
-  /// مجموعة أخرى مستحقّة الآن لمريض مختلف (لعرضها بعد الانتهاء من الحالية).
-  ({int patientId, DateTime time})? pendingGroupAfter({
-    required int excludePatientId,
+  /// مجموعة أخرى مستحقّة الآن لقائمة مختلفة (لعرضها بعد الانتهاء من الحالية).
+  ({int categoryId, DateTime time})? pendingGroupAfter({
+    required int excludeCategoryId,
     required DateTime time,
   }) {
-    for (final Patient p in patients) {
-      if (p.id == null || p.id == excludePatientId) continue;
-      final List<DoseOccurrence> list = occurrencesAt(p.id!, time);
-      if (list.any((DoseOccurrence o) => o.isPending)) {
-        return (patientId: p.id!, time: time);
+    for (final ReminderCategory p in categories) {
+      if (p.id == null || p.id == excludeCategoryId) continue;
+      final List<Occurrence> list = occurrencesAt(p.id!, time);
+      if (list.any((Occurrence o) => o.isPending)) {
+        return (categoryId: p.id!, time: time);
       }
     }
     return null;
   }
 
-  Future<void> takeGroup(List<DoseOccurrence> group) async {
-    for (final DoseOccurrence o in group) {
-      if (o.isPending) await takeDose(o.medicine, o.time);
+  Future<void> doneGroup(List<Occurrence> group) async {
+    for (final Occurrence o in group) {
+      if (o.isPending) await markDone(o.reminder, o.time);
     }
   }
 
-  Future<void> skipGroup(List<DoseOccurrence> group) async {
-    for (final DoseOccurrence o in group) {
-      if (o.isPending) await skipDose(o.medicine, o.time);
+  Future<void> skipGroup(List<Occurrence> group) async {
+    for (final Occurrence o in group) {
+      if (o.isPending) await skipOne(o.reminder, o.time);
     }
   }
 
-  Future<void> snoozeGroup(List<DoseOccurrence> group, {int? minutes}) async {
+  Future<void> snoozeGroup(List<Occurrence> group, {int? minutes}) async {
     final fireAt = DateTime.now()
         .add(Duration(minutes: minutes ?? snoozeMinutes))
         .millisecondsSinceEpoch;
     for (final o in group) {
-      if (!o.isPending || o.medicine.id == null) continue;
-      await _saveSnooze(o.medicine, o.time, fireAt);
+      if (!o.isPending || o.reminder.id == null) continue;
+      await _saveSnooze(o.reminder, o.time, fireAt);
     }
     await reschedule();
     notifyListeners();
   }
 
-  // ------------------------- تسجيل الجرعات -------------------------
+  // ------------------------- تسجيل الإنجاز -------------------------
 
-  Future<void> takeDose(Medicine m, DateTime scheduled) async {
+  Future<void> markDone(Reminder m, DateTime scheduled) async {
     if (m.id == null) return;
-    final DoseLog log = DoseLog(
-      medicineId: m.id!,
-      patientId: m.patientId,
+    final DoneLog log = DoneLog(
+      reminderId: m.id!,
+      categoryId: m.categoryId,
       scheduledAt: scheduled.millisecondsSinceEpoch,
-      takenAt: DateTime.now().millisecondsSinceEpoch,
-      status: DoseStatus.taken,
-      amount: m.dose,
-      form: m.form,
+      doneAt: DateTime.now().millisecondsSinceEpoch,
+      status: DoneStatus.done,
+      kind: m.kind,
       colorIndex: m.colorIndex,
-      medName: m.name,
+      title: m.name,
     );
     await _db.upsertLog(log);
-    if (m.totalUnits > 0) {
-      final double left = m.remainingUnits - m.dose;
+    if (m.goalCount > 0) {
+      final int left = m.remainingCount - 1;
       await _db.setRemaining(m.id!, left < 0 ? 0 : left);
     }
     await _db.clearSnoozeFor(m.id!, scheduled.millisecondsSinceEpoch);
@@ -361,19 +360,18 @@ class AppState extends ChangeNotifier {
     await reschedule();
   }
 
-  Future<void> skipDose(Medicine m, DateTime scheduled) async {
+  Future<void> skipOne(Reminder m, DateTime scheduled) async {
     if (m.id == null) return;
     await _db.upsertLog(
-      DoseLog(
-        medicineId: m.id!,
-        patientId: m.patientId,
+      DoneLog(
+        reminderId: m.id!,
+        categoryId: m.categoryId,
         scheduledAt: scheduled.millisecondsSinceEpoch,
-        takenAt: DateTime.now().millisecondsSinceEpoch,
-        status: DoseStatus.skipped,
-        amount: m.dose,
-        form: m.form,
+        doneAt: DateTime.now().millisecondsSinceEpoch,
+        status: DoneStatus.skipped,
+        kind: m.kind,
         colorIndex: m.colorIndex,
-        medName: m.name,
+        title: m.name,
       ),
     );
     await _db.clearSnoozeFor(m.id!, scheduled.millisecondsSinceEpoch);
@@ -381,13 +379,13 @@ class AppState extends ChangeNotifier {
     await reschedule();
   }
 
-  /// تراجع عن تسجيل جرعة.
-  Future<void> undoDose(Medicine m, DateTime scheduled) async {
+  /// تراجع عن تسجيل إنجاز.
+  Future<void> undoOne(Reminder m, DateTime scheduled) async {
     if (m.id == null) return;
-    final DoseLog? existing = logFor(m.id!, scheduled);
+    final DoneLog? existing = logFor(m.id!, scheduled);
     await _db.deleteLog(m.id!, scheduled.millisecondsSinceEpoch);
-    if (existing != null && existing.isTaken && m.totalUnits > 0) {
-      await _db.setRemaining(m.id!, m.remainingUnits + existing.amount);
+    if (existing != null && existing.isDone && m.goalCount > 0) {
+      await _db.setRemaining(m.id!, m.remainingCount + 1);
     }
     if (lastDropKey == '${m.id}_${scheduled.millisecondsSinceEpoch}') {
       lastDropKey = null;
@@ -396,7 +394,7 @@ class AppState extends ChangeNotifier {
     await reschedule();
   }
 
-  Future<void> snoozeDose(Medicine m, DateTime scheduled, {int? minutes}) async {
+  Future<void> snoozeOne(Reminder m, DateTime scheduled, {int? minutes}) async {
     if (m.id == null) return;
     await _saveSnooze(m, scheduled, DateTime.now()
         .add(Duration(minutes: minutes ?? snoozeMinutes))
@@ -405,12 +403,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _saveSnooze(Medicine m, DateTime scheduled, int fireAt) async {
+  Future<void> _saveSnooze(Reminder m, DateTime scheduled, int fireAt) async {
     await _db.clearSnoozeFor(m.id!, scheduled.millisecondsSinceEpoch);
     await _db.addSnooze(
       Snooze(
-        medicineId: m.id!,
-        patientId: m.patientId,
+        reminderId: m.id!,
+        categoryId: m.categoryId,
         scheduledAt: scheduled.millisecondsSinceEpoch,
         fireAt: fireAt,
       ),
@@ -419,26 +417,26 @@ class AppState extends ChangeNotifier {
 
   // ------------------------- الإحصاءات -------------------------
 
-  /// الجرعات المأخوذة (لعرضها داخل العلبة).
-  List<DoseLog> takenLogs({DateTime? month}) {
-    Iterable<DoseLog> list = patientLogs.where((DoseLog l) => l.isTaken);
+  /// التذكيرات المنجزة (لعرضها داخل الجرّة).
+  List<DoneLog> doneLogs({DateTime? month}) {
+    Iterable<DoneLog> list = categoryLogs.where((DoneLog l) => l.isDone);
     if (month != null) {
-      list = list.where((DoseLog l) {
-        final DateTime t = l.takenTime;
+      list = list.where((DoneLog l) {
+        final DateTime t = l.doneTime;
         return t.year == month.year && t.month == month.month;
       });
     }
-    final List<DoseLog> out = list.toList();
-    out.sort((DoseLog a, DoseLog b) => a.takenAt.compareTo(b.takenAt));
+    final List<DoneLog> out = list.toList();
+    out.sort((DoneLog a, DoneLog b) => a.doneAt.compareTo(b.doneAt));
     return out;
   }
 
-  /// عدد الأيام المتتالية التي أُخذت فيها كل الجرعات.
+  /// عدد الأيام المتتالية التي أُنجزت فيها كل التذكيرات.
   int get streakDays {
     int streak = 0;
     DateTime day = Fmt.dateOnly(DateTime.now());
     for (int i = 0; i < 120; i++) {
-      final List<DoseOccurrence> list = occurrencesForDay(day);
+      final List<Occurrence> list = occurrencesForDay(day);
       if (list.isEmpty) {
         if (i == 0) {
           day = day.subtract(const Duration(days: 1));
@@ -446,9 +444,9 @@ class AppState extends ChangeNotifier {
         }
         break;
       }
-      final bool all = list.every((DoseOccurrence o) => o.isTaken);
+      final bool all = list.every((Occurrence o) => o.isDone);
       final bool anyFuture = list.any(
-        (DoseOccurrence o) => o.time.isAfter(DateTime.now()),
+        (Occurrence o) => o.time.isAfter(DateTime.now()),
       );
       if (all) {
         streak++;
@@ -498,13 +496,13 @@ class AppState extends ChangeNotifier {
             daysAhead: daysAhead,
             from: now,
             recorded: {
-              for (final l in logs) '${l.medicineId}_${l.scheduledAt}',
-              for (final s in deferred) '${s.medicineId}_${s.scheduledAt}',
+              for (final l in logs) '${l.reminderId}_${l.scheduledAt}',
+              for (final s in deferred) '${s.reminderId}_${s.scheduledAt}',
             },
           ),
-          patientNames: patientNames,
+          categoryNames: categoryNames,
           snoozes: deferred,
-          medicinesById: medicinesById,
+          remindersById: remindersById,
         );
       } catch (e) {
         NotificationService.lastScheduleError = 'تعذّرت إعادة الجدولة: $e';

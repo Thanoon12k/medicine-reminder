@@ -6,19 +6,19 @@ import '../core/theme.dart';
 import '../data/app_state.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
-import '../widgets/pill_art.dart';
+import '../widgets/token_art.dart';
 
-class MedicineFormScreen extends StatefulWidget {
-  const MedicineFormScreen({super.key, required this.patientId, this.existing});
+class ReminderFormScreen extends StatefulWidget {
+  const ReminderFormScreen({super.key, required this.categoryId, this.existing});
 
-  final int patientId;
-  final Medicine? existing;
+  final int categoryId;
+  final Reminder? existing;
 
   @override
-  State<MedicineFormScreen> createState() => _MedicineFormScreenState();
+  State<ReminderFormScreen> createState() => _ReminderFormScreenState();
 }
 
-class _MedicineFormScreenState extends State<MedicineFormScreen> {
+class _ReminderFormScreenState extends State<ReminderFormScreen> {
   late final TextEditingController _name = TextEditingController(
     text: widget.existing?.name ?? '',
   );
@@ -26,13 +26,11 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
     text: widget.existing?.notes ?? '',
   );
 
-  late MedForm _form = widget.existing?.form ?? MedForm.tablet;
+  late ReminderKind _kind = widget.existing?.kind ?? ReminderKind.task;
   late int _colorIndex =
       widget.existing?.colorIndex ??
-      (appState.currentMedicines.length % kPillColors.length);
-  late double _dose = widget.existing?.dose ?? 1;
-  late String _unit = widget.existing?.unit ?? MedForm.tablet.unit;
-  late int _totalUnits = widget.existing?.totalUnits ?? 0;
+      (appState.currentReminders.length % kTokenColors.length);
+  late int _goalCount = widget.existing?.goalCount ?? 0;
   late DateTime _start = widget.existing?.start ?? DateTime.now();
   late int _durationDays = widget.existing?.durationDays ?? 0;
   late final List<int> _times = List<int>.from(
@@ -40,17 +38,6 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
   );
   late int _weekdays = widget.existing?.weekdaysMask ?? 127;
   late bool _alarm = widget.existing?.alarmMode ?? appState.defaultAlarmMode;
-
-  static const List<String> _units = <String>[
-    'حبة',
-    'كبسولة',
-    'ملعقة',
-    'مل',
-    'نقطة',
-    'إبرة',
-    'كيس',
-    'بخة',
-  ];
 
   static const List<int> _durations = <int>[0, 3, 5, 7, 10, 14, 30, 90];
 
@@ -66,7 +53,7 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
   Future<void> _save() async {
     final String name = _name.text.trim();
     if (name.isEmpty) {
-      _snack('اكتب اسم الدواء أولاً');
+      _snack('اكتب عنوان التذكير أولاً');
       return;
     }
     if (_times.isEmpty) {
@@ -80,29 +67,27 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
 
     final List<int> times = List<int>.from(_times)..sort();
 
-    double remaining;
+    int remaining;
     if (_isEdit) {
-      final int oldTotal = widget.existing!.totalUnits;
-      final double oldRemaining = widget.existing!.remainingUnits;
-      remaining = _totalUnits == oldTotal
+      final int oldTotal = widget.existing!.goalCount;
+      final int oldRemaining = widget.existing!.remainingCount;
+      remaining = _goalCount == oldTotal
           ? oldRemaining
-          : (oldRemaining + (_totalUnits - oldTotal));
+          : (oldRemaining + (_goalCount - oldTotal));
       if (remaining < 0) remaining = 0;
-      if (remaining > _totalUnits) remaining = _totalUnits.toDouble();
+      if (remaining > _goalCount) remaining = _goalCount;
     } else {
-      remaining = _totalUnits.toDouble();
+      remaining = _goalCount;
     }
 
-    final Medicine medicine = Medicine(
+    final Reminder reminder = Reminder(
       id: widget.existing?.id,
-      patientId: widget.patientId,
+      categoryId: widget.categoryId,
       name: name,
-      form: _form,
+      kind: _kind,
       colorIndex: _colorIndex,
-      dose: _dose,
-      unit: _unit,
-      totalUnits: _totalUnits,
-      remainingUnits: remaining,
+      goalCount: _goalCount,
+      remainingCount: remaining,
       startDate: Fmt.storeDate(_start),
       durationDays: _durationDays,
       times: times,
@@ -113,7 +98,7 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
       createdAt: widget.existing?.createdAt,
     );
 
-    await appState.saveMedicine(medicine);
+    await appState.saveReminder(reminder);
     if (mounted) Navigator.pop(context);
   }
 
@@ -128,7 +113,7 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
     return AppBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(title: Text(_isEdit ? 'تعديل الدواء' : 'دواء جديد')),
+        appBar: AppBar(title: Text(_isEdit ? 'تعديل التذكير' : 'تذكير جديد')),
         body: SafeArea(
           top: false,
           child: ListView(
@@ -137,67 +122,50 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
               _preview(),
               const SizedBox(height: 18),
 
-              const SectionTitle('اسم الدواء'),
+              const SectionTitle('عنوان التذكير'),
               TextField(
                 controller: _name,
                 textInputAction: TextInputAction.next,
                 onChanged: (_) => setState(() {}),
                 style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
                 decoration: const InputDecoration(
-                  hintText: 'مثال: باراسيتامول ٥٠٠',
+                  hintText: 'مثال: الاتصال بأبي',
                   prefixIcon: Icon(Icons.edit_outlined),
                 ),
               ),
 
-              const SectionTitle('شكل الدواء'),
-              _formPicker(),
+              const SectionTitle('نوع التذكير'),
+              _kindPicker(),
 
               const SectionTitle('اللون'),
               _colorPicker(),
 
-              const SectionTitle('الجرعة في كل مرة'),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: NumberStepper(
-                      value: _dose,
-                      min: 0.5,
-                      max: 20,
-                      step: 0.5,
-                      onChanged: (num v) => setState(() => _dose = v.toDouble()),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: _unitPicker()),
-                ],
-              ),
-
-              const SectionTitle('أوقات الأخذ'),
+              const SectionTitle('أوقات التذكير'),
               _timesEditor(),
 
               const SectionTitle('أيام الأسبوع'),
               _weekdayPicker(),
 
-              const SectionTitle('مدة الكورس'),
+              const SectionTitle('مدة التذكير'),
               _durationPicker(),
 
-              const SectionTitle('الكمية المتوفرة (اختياري)'),
+              const SectionTitle('الهدف (اختياري)'),
               SoftCard(
                 child: Column(
                   children: <Widget>[
                     const Text(
-                      'كم حبة عندك؟ سيظهر الشريط وتنقص حبة كلما أخذت جرعة.',
+                      'كم مرة تريد إنجاز هذا التذكير؟ سيظهر شريط التقدّم وتمتلئ خانة كلما ضغطت «تم».',
                       style: TextStyle(fontSize: 16, color: AppColors.muted),
                     ),
                     const SizedBox(height: 12),
                     NumberStepper(
-                      value: _totalUnits,
+                      value: _goalCount,
                       min: 0,
                       max: 500,
                       step: 1,
-                      suffix: _totalUnits == 0 ? 'بدون تحديد' : _form.stockUnit,
+                      suffix: _goalCount == 0 ? 'بدون هدف' : 'مرة',
                       onChanged: (num v) =>
-                          setState(() => _totalUnits = v.toInt()),
+                          setState(() => _goalCount = v.toInt()),
                     ),
                     const SizedBox(height: 10),
                     Wrap(
@@ -209,7 +177,7 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
                                 Fmt.n(v),
                                 style: const TextStyle(fontSize: 17),
                               ),
-                              onPressed: () => setState(() => _totalUnits = v),
+                              onPressed: () => setState(() => _goalCount = v),
                             ),
                           )
                           .toList(),
@@ -227,20 +195,20 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
                 maxLines: 3,
                 style: const TextStyle(fontSize: 18),
                 decoration: const InputDecoration(
-                  hintText: 'مثال: بعد الأكل مباشرة',
+                  hintText: 'مثال: لا تنسَ قائمة المشتريات',
                 ),
               ),
 
               const SizedBox(height: 26),
               BigButton(
-                label: 'حفظ الدواء',
+                label: 'حفظ التذكير',
                 icon: Icons.save_outlined,
                 onPressed: _save,
               ),
               if (_isEdit) ...<Widget>[
                 const SizedBox(height: 12),
                 BigButton(
-                  label: 'حذف الدواء',
+                  label: 'حذف التذكير',
                   icon: Icons.delete_outline,
                   color: AppColors.redSoft,
                   textColor: AppColors.red,
@@ -248,19 +216,19 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
                   onPressed: () async {
                     final bool ok = await confirmAr(
                       context,
-                      title: 'حذف الدواء',
+                      title: 'حذف التذكير',
                       message:
-                          'سيُحذف ${widget.existing!.name} من قائمة الأدوية. '
-                          'ستبقى الحبوب التي أخذتها داخل العلبة.',
+                          'سيُحذف «${widget.existing!.name}» من التذكيرات. '
+                          'ستبقى الشارات التي جمعتها داخل جرّة الإنجاز.',
                       yes: 'حذف',
                       danger: true,
                     );
                     if (!ok || !mounted) return;
                     final NavigatorState nav = Navigator.of(context);
-                    await appState.deleteMedicine(widget.existing!.id!);
+                    await appState.deleteReminder(widget.existing!.id!);
                     if (!mounted) return;
                     nav.pop(); // نغلق نموذج التعديل
-                    nav.pop(); // ثم شاشة تفاصيل الدواء المحذوف
+                    nav.pop(); // ثم شاشة تفاصيل التذكير المحذوف
                   },
                 ),
               ],
@@ -276,14 +244,14 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 18),
       child: Row(
         children: <Widget>[
-          PillIcon(form: _form, colorIndex: _colorIndex, size: 74),
+          KindIcon(kind: _kind, colorIndex: _colorIndex, size: 74),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  _name.text.trim().isEmpty ? 'دواء جديد' : _name.text.trim(),
+                  _name.text.trim().isEmpty ? 'تذكير جديد' : _name.text.trim(),
                   style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
@@ -291,8 +259,7 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${_form.label} • ${Fmt.countUnit(_dose, _unit)} '
-                  '• ${Fmt.n(_times.length)} مرة باليوم',
+                  '${_kind.label} • ${Fmt.n(_times.length)} مرة باليوم',
                   style: const TextStyle(fontSize: 16, color: AppColors.muted),
                 ),
               ],
@@ -303,28 +270,25 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
     );
   }
 
-  Widget _formPicker() {
+  Widget _kindPicker() {
     return SizedBox(
       height: 118,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: MedForm.values.length,
+        itemCount: ReminderKind.values.length,
         separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (BuildContext context, int i) {
-          final MedForm f = MedForm.values[i];
+          final ReminderKind f = ReminderKind.values[i];
           return SizedBox(
             width: 108,
             child: ChoiceCard(
-              selected: _form == f,
+              selected: _kind == f,
               padding: const EdgeInsets.symmetric(vertical: 10),
-              onTap: () => setState(() {
-                _form = f;
-                _unit = f.unit;
-              }),
+              onTap: () => setState(() => _kind = f),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  PillIcon(form: f, colorIndex: _colorIndex, size: 52),
+                  KindIcon(kind: f, colorIndex: _colorIndex, size: 52),
                   const SizedBox(height: 6),
                   Text(
                     f.label,
@@ -347,7 +311,7 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
     return Wrap(
       spacing: 10,
       runSpacing: 10,
-      children: List<Widget>.generate(kPillColors.length, (int i) {
+      children: List<Widget>.generate(kTokenColors.length, (int i) {
         final bool sel = i == _colorIndex;
         return GestureDetector(
           onTap: () => setState(() => _colorIndex = i),
@@ -363,70 +327,10 @@ class _MedicineFormScreenState extends State<MedicineFormScreen> {
               ),
             ),
             padding: const EdgeInsets.all(4),
-            child: PillIcon(form: _form, colorIndex: i, size: 40),
+            child: KindIcon(kind: _kind, colorIndex: i, size: 40),
           ),
         );
       }),
-    );
-  }
-
-  Widget _unitPicker() {
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: () async {
-        final String? picked = await showModalBottomSheet<String>(
-          context: context,
-          backgroundColor: Colors.white,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          builder: (BuildContext context) => SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const Padding(
-                  padding: EdgeInsets.all(18),
-                  child: Text(
-                    'وحدة الجرعة',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                ..._units.map(
-                  (String u) => ListTile(
-                    title: Text(u, style: const TextStyle(fontSize: 20)),
-                    trailing: u == _unit
-                        ? const Icon(Icons.check, color: AppColors.primary)
-                        : null,
-                    onTap: () => Navigator.pop(context, u),
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
-            ),
-          ),
-        );
-        if (picked != null) setState(() => _unit = picked);
-      },
-      child: Container(
-        height: 62,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: const Color(0xFFF5F7FF),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.line, width: 1.6),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Text(
-              _unit,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(width: 6),
-            const Icon(Icons.expand_more, color: AppColors.muted),
-          ],
-        ),
-      ),
     );
   }
 

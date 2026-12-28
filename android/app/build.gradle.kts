@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.thahabi.dawai"
+    namespace = "com.thahabi.dhakkirni"
     // flutter_local_notifications يتطلب compileSdk 36 أو أحدث
     compileSdk = maxOf(flutter.compileSdkVersion, 36)
     ndkVersion = flutter.ndkVersion
@@ -18,7 +18,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.thahabi.dawai"
+        applicationId = "com.thahabi.dhakkirni"
         minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

@@ -14,7 +14,7 @@ class AppDb {
 
   Future<Database> _open() async {
     final String dir = await getDatabasesPath();
-    final String path = p.join(dir, 'dawaii.db');
+    final String path = p.join(dir, 'dhakkirni.db');
     return openDatabase(
       path,
       version: 1,
@@ -23,7 +23,7 @@ class AppDb {
       },
       onCreate: (Database d, int v) async {
         await d.execute('''
-          CREATE TABLE patients(
+          CREATE TABLE categories(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             color_index INTEGER NOT NULL DEFAULT 0,
@@ -32,16 +32,14 @@ class AppDb {
           )''');
 
         await d.execute('''
-          CREATE TABLE medicines(
+          CREATE TABLE reminders(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            patient_id INTEGER NOT NULL,
+            category_id INTEGER NOT NULL,
             name TEXT NOT NULL,
-            form INTEGER NOT NULL DEFAULT 1,
+            kind INTEGER NOT NULL DEFAULT 0,
             color_index INTEGER NOT NULL DEFAULT 0,
-            dose REAL NOT NULL DEFAULT 1,
-            unit TEXT NOT NULL DEFAULT 'حبة',
-            total_units INTEGER NOT NULL DEFAULT 0,
-            remaining_units REAL NOT NULL DEFAULT 0,
+            goal_count INTEGER NOT NULL DEFAULT 0,
+            remaining_count INTEGER NOT NULL DEFAULT 0,
             start_date TEXT NOT NULL,
             duration_days INTEGER NOT NULL DEFAULT 0,
             times TEXT NOT NULL DEFAULT '480',
@@ -53,31 +51,30 @@ class AppDb {
           )''');
 
         await d.execute('''
-          CREATE TABLE dose_logs(
+          CREATE TABLE done_logs(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            medicine_id INTEGER NOT NULL,
-            patient_id INTEGER NOT NULL,
+            reminder_id INTEGER NOT NULL,
+            category_id INTEGER NOT NULL,
             scheduled_at INTEGER NOT NULL,
-            taken_at INTEGER NOT NULL,
+            done_at INTEGER NOT NULL,
             status INTEGER NOT NULL DEFAULT 0,
-            amount REAL NOT NULL DEFAULT 1,
-            form INTEGER NOT NULL DEFAULT 1,
+            kind INTEGER NOT NULL DEFAULT 0,
             color_index INTEGER NOT NULL DEFAULT 0,
-            med_name TEXT NOT NULL DEFAULT ''
+            title TEXT NOT NULL DEFAULT ''
           )''');
 
         await d.execute(
-          'CREATE UNIQUE INDEX idx_dose_unique ON dose_logs(medicine_id, scheduled_at)',
+          'CREATE UNIQUE INDEX idx_done_unique ON done_logs(reminder_id, scheduled_at)',
         );
         await d.execute(
-          'CREATE INDEX idx_dose_patient ON dose_logs(patient_id, taken_at)',
+          'CREATE INDEX idx_done_category ON done_logs(category_id, done_at)',
         );
 
         await d.execute('''
           CREATE TABLE snoozes(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            medicine_id INTEGER NOT NULL,
-            patient_id INTEGER NOT NULL,
+            reminder_id INTEGER NOT NULL,
+            category_id INTEGER NOT NULL,
             scheduled_at INTEGER NOT NULL,
             fire_at INTEGER NOT NULL
           )''');
@@ -89,136 +86,136 @@ class AppDb {
     );
   }
 
-  // ------------------------- المرضى -------------------------
+  // ------------------------- القوائم -------------------------
 
-  Future<List<Patient>> patients() async {
+  Future<List<ReminderCategory>> categories() async {
     final Database d = await db;
     final List<Map<String, Object?>> rows = await d.query(
-      'patients',
+      'categories',
       orderBy: 'created_at ASC',
     );
-    return rows.map(Patient.fromMap).toList();
+    return rows.map(ReminderCategory.fromMap).toList();
   }
 
-  Future<int> insertPatient(Patient patient) async {
+  Future<int> insertCategory(ReminderCategory category) async {
     final Database d = await db;
-    return d.insert('patients', patient.toMap());
+    return d.insert('categories', category.toMap());
   }
 
-  Future<void> updatePatient(Patient patient) async {
+  Future<void> updateCategory(ReminderCategory category) async {
     final Database d = await db;
     await d.update(
-      'patients',
-      patient.toMap(),
+      'categories',
+      category.toMap(),
       where: 'id = ?',
-      whereArgs: <Object?>[patient.id],
+      whereArgs: <Object?>[category.id],
     );
   }
 
-  Future<void> deletePatient(int id) async {
+  Future<void> deleteCategory(int id) async {
     final Database d = await db;
-    await d.delete('dose_logs', where: 'patient_id = ?', whereArgs: <Object?>[id]);
-    await d.delete('snoozes', where: 'patient_id = ?', whereArgs: <Object?>[id]);
-    await d.delete('medicines', where: 'patient_id = ?', whereArgs: <Object?>[id]);
-    await d.delete('patients', where: 'id = ?', whereArgs: <Object?>[id]);
+    await d.delete('done_logs', where: 'category_id = ?', whereArgs: <Object?>[id]);
+    await d.delete('snoozes', where: 'category_id = ?', whereArgs: <Object?>[id]);
+    await d.delete('reminders', where: 'category_id = ?', whereArgs: <Object?>[id]);
+    await d.delete('categories', where: 'id = ?', whereArgs: <Object?>[id]);
   }
 
-  // ------------------------- الأدوية -------------------------
+  // ------------------------- التذكيرات -------------------------
 
-  Future<List<Medicine>> medicines() async {
+  Future<List<Reminder>> reminders() async {
     final Database d = await db;
     final List<Map<String, Object?>> rows = await d.query(
-      'medicines',
+      'reminders',
       orderBy: 'created_at ASC',
     );
-    return rows.map(Medicine.fromMap).toList();
+    return rows.map(Reminder.fromMap).toList();
   }
 
-  Future<int> insertMedicine(Medicine m) async {
+  Future<int> insertReminder(Reminder m) async {
     final Database d = await db;
-    return d.insert('medicines', m.toMap());
+    return d.insert('reminders', m.toMap());
   }
 
-  Future<void> updateMedicine(Medicine m) async {
+  Future<void> updateReminder(Reminder m) async {
     final Database d = await db;
     await d.update(
-      'medicines',
+      'reminders',
       m.toMap(),
       where: 'id = ?',
       whereArgs: <Object?>[m.id],
     );
   }
 
-  Future<void> setRemaining(int medicineId, double remaining) async {
+  Future<void> setRemaining(int reminderId, int remaining) async {
     final Database d = await db;
     await d.update(
-      'medicines',
-      <String, Object?>{'remaining_units': remaining < 0 ? 0 : remaining},
+      'reminders',
+      <String, Object?>{'remaining_count': remaining < 0 ? 0 : remaining},
       where: 'id = ?',
-      whereArgs: <Object?>[medicineId],
+      whereArgs: <Object?>[reminderId],
     );
   }
 
-  Future<void> deleteMedicine(int id) async {
+  Future<void> deleteReminder(int id) async {
     final Database d = await db;
-    await d.delete('snoozes', where: 'medicine_id = ?', whereArgs: <Object?>[id]);
-    await d.delete('medicines', where: 'id = ?', whereArgs: <Object?>[id]);
-    // ملاحظة: تبقى الحبوب المأخوذة داخل العلبة حتى بعد حذف الدواء.
+    await d.delete('snoozes', where: 'reminder_id = ?', whereArgs: <Object?>[id]);
+    await d.delete('reminders', where: 'id = ?', whereArgs: <Object?>[id]);
+    // ملاحظة: تبقى الإنجازات داخل الجرّة حتى بعد حذف التذكير.
   }
 
-  // ------------------------- سجل الجرعات -------------------------
+  // ------------------------- سجل الإنجاز -------------------------
 
-  /// سجلات جرعات مريض معيّن (الأحدث أولاً).
-  Future<List<DoseLog>> logsForPatient(int patientId, {int limit = 2000}) async {
+  /// سجلات إنجاز قائمة معيّنة (الأحدث أولاً).
+  Future<List<DoneLog>> logsForCategory(int categoryId, {int limit = 2000}) async {
     final Database d = await db;
     final List<Map<String, Object?>> rows = await d.query(
-      'dose_logs',
-      where: 'patient_id = ?',
-      whereArgs: <Object?>[patientId],
-      orderBy: 'taken_at DESC',
+      'done_logs',
+      where: 'category_id = ?',
+      whereArgs: <Object?>[categoryId],
+      orderBy: 'done_at DESC',
       limit: limit,
     );
-    return rows.map(DoseLog.fromMap).toList();
+    return rows.map(DoneLog.fromMap).toList();
   }
 
-  /// سجلات الجرعات ضمن فترة زمنية (لبناء قائمة اليوم).
-  Future<List<DoseLog>> logsBetween(int fromMs, int toMs) async {
+  /// سجلات الإنجاز ضمن فترة زمنية (لبناء قائمة اليوم).
+  Future<List<DoneLog>> logsBetween(int fromMs, int toMs) async {
     final Database d = await db;
     final List<Map<String, Object?>> rows = await d.query(
-      'dose_logs',
+      'done_logs',
       where: 'scheduled_at >= ? AND scheduled_at <= ?',
       whereArgs: <Object?>[fromMs, toMs],
     );
-    return rows.map(DoseLog.fromMap).toList();
+    return rows.map(DoneLog.fromMap).toList();
   }
 
-  Future<void> upsertLog(DoseLog log) async {
+  Future<void> upsertLog(DoneLog log) async {
     final Database d = await db;
     await d.insert(
-      'dose_logs',
+      'done_logs',
       log.toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 
-  Future<DoseLog?> findLog(int medicineId, int scheduledAt) async {
+  Future<DoneLog?> findLog(int reminderId, int scheduledAt) async {
     final Database d = await db;
     final List<Map<String, Object?>> rows = await d.query(
-      'dose_logs',
-      where: 'medicine_id = ? AND scheduled_at = ?',
-      whereArgs: <Object?>[medicineId, scheduledAt],
+      'done_logs',
+      where: 'reminder_id = ? AND scheduled_at = ?',
+      whereArgs: <Object?>[reminderId, scheduledAt],
       limit: 1,
     );
     if (rows.isEmpty) return null;
-    return DoseLog.fromMap(rows.first);
+    return DoneLog.fromMap(rows.first);
   }
 
-  Future<void> deleteLog(int medicineId, int scheduledAt) async {
+  Future<void> deleteLog(int reminderId, int scheduledAt) async {
     final Database d = await db;
     await d.delete(
-      'dose_logs',
-      where: 'medicine_id = ? AND scheduled_at = ?',
-      whereArgs: <Object?>[medicineId, scheduledAt],
+      'done_logs',
+      where: 'reminder_id = ? AND scheduled_at = ?',
+      whereArgs: <Object?>[reminderId, scheduledAt],
     );
   }
 
@@ -235,12 +232,12 @@ class AppDb {
     await d.insert('snoozes', s.toMap());
   }
 
-  Future<void> clearSnoozeFor(int medicineId, int scheduledAt) async {
+  Future<void> clearSnoozeFor(int reminderId, int scheduledAt) async {
     final Database d = await db;
     await d.delete(
       'snoozes',
-      where: 'medicine_id = ? AND scheduled_at = ?',
-      whereArgs: <Object?>[medicineId, scheduledAt],
+      where: 'reminder_id = ? AND scheduled_at = ?',
+      whereArgs: <Object?>[reminderId, scheduledAt],
     );
   }
 

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:medicine_reminder_app/core/format.dart';
-import 'package:medicine_reminder_app/models/models.dart';
+import 'package:dhakkirni/core/format.dart';
+import 'package:dhakkirni/models/models.dart';
 
 void main() {
   group('تنسيق الأرقام والأوقات', () {
@@ -23,11 +23,11 @@ void main() {
     });
   });
 
-  group('جدول الدواء', () {
+  group('جدول التذكير', () {
     test('أيام الأسبوع والمدة', () {
-      final Medicine m = Medicine(
-        patientId: 1,
-        name: 'دواء',
+      final Reminder m = Reminder(
+        categoryId: 1,
+        name: 'تذكير',
         startDate: '2026-08-17', // الاثنين
         durationDays: 3,
         times: <int>[480, 1200],
@@ -40,9 +40,9 @@ void main() {
     });
 
     test('أيام محددة فقط', () {
-      final Medicine m = Medicine(
-        patientId: 1,
-        name: 'دواء',
+      final Reminder m = Reminder(
+        categoryId: 1,
+        name: 'تذكير',
         startDate: '2026-08-01',
         weekdaysMask: 1, // الاثنين فقط
       );
@@ -50,17 +50,19 @@ void main() {
       expect(m.activeOnDay(DateTime(2026, 8, 18)), isFalse); // ثلاثاء
     });
 
-    test('حساب الأيام المتبقية من المخزون', () {
-      final Medicine m = Medicine(
-        patientId: 1,
-        name: 'دواء',
-        dose: 2,
+    test('حساب التقدّم نحو الهدف', () {
+      final Reminder m = Reminder(
+        categoryId: 1,
+        name: 'قراءة',
         times: <int>[480, 1200],
-        totalUnits: 40,
-        remainingUnits: 20,
+        goalCount: 40,
+        remainingCount: 20,
       );
-      expect(m.daysLeftByStock, 5);
-      expect(m.takenUnits, 20);
+      expect(m.completedCount, 20);
+      expect(m.hasGoal, isTrue);
+      expect(m.goalReached, isFalse);
+      expect(m.copyWith(remainingCount: 0).goalReached, isTrue);
+      expect(Reminder(categoryId: 1, name: 'بدون هدف').hasGoal, isFalse);
     });
   });
 }

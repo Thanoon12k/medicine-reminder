@@ -4,9 +4,9 @@ import 'package:flutter_tts/flutter_tts.dart';
 /// النطق العربي بمحرك الجهاز نفسه — بدون إنترنت.
 ///
 /// الترتيب المعتمد في التطبيق:
-///   ١) صوت المنبه المرفق داخل التطبيق يعمل دائماً ويقول «وقت الدواء».
+///   ١) نغمة المنبه المرفقة داخل التطبيق تعمل دائماً.
 ///   ٢) إن كانت اللغة العربية **مثبّتة** في محرك النطق، يُضاف نطق يذكر
-///      اسم المريض واسم الدواء والجرعة.
+///      اسم القائمة وعنوان التذكير.
 ///   ٣) إن لم تكن مثبّتة، لا يحدث شيء إضافي ويبقى الصوت المرفق كافياً.
 class Speech {
   Speech._();
@@ -40,7 +40,7 @@ class Speech {
     _initialised = true;
     try {
       await _tts.setVolume(1.0);
-      await _tts.setSpeechRate(0.45); // بطيء وواضح لكبار السن
+      await _tts.setSpeechRate(0.45); // بطيء وواضح
       await _tts.setPitch(1.0);
       await _tts.awaitSpeakCompletion(true);
 
@@ -98,21 +98,5 @@ class Speech {
     try {
       await _tts.stop();
     } catch (_) {}
-  }
-
-  /// النص الذي يُنطق عند المنبه — أرقام إنجليزية لأن المحركات تقرؤها أوضح.
-  static String sentence({
-    required String medicineName,
-    required String patientName,
-    required double dose,
-    required String unit,
-  }) {
-    final String amount = dose == dose.roundToDouble()
-        ? '${dose.toInt()}'
-        : '$dose';
-    final StringBuffer b = StringBuffer('وقت الدواء');
-    if (patientName.trim().isNotEmpty) b.write('، $patientName');
-    b.write('، $medicineName، $amount $unit');
-    return b.toString();
   }
 }

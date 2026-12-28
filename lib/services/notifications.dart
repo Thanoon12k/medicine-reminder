@@ -10,29 +10,29 @@ import '../models/models.dart';
 
 /// معرّفات أزرار الإشعار.
 class NotifAction {
-  static const String taken = 'taken';
+  static const String done = 'done';
   static const String snooze = 'snooze';
 }
 
-/// بيانات الجرعة المرفقة مع الإشعار.
+/// بيانات الموعد المرفقة مع الإشعار.
 class AlarmPayload {
   const AlarmPayload({
-    required this.medicineId,
-    required this.patientId,
+    required this.reminderId,
+    required this.categoryId,
     required this.scheduledAt,
     required this.notificationId,
     this.fireAt,
   });
 
-  final int medicineId;
-  final int patientId;
+  final int reminderId;
+  final int categoryId;
   final int scheduledAt;
   final int notificationId;
   final int? fireAt;
 
   String encode() => jsonEncode(<String, Object?>{
-    'm': medicineId,
-    'p': patientId,
+    'm': reminderId,
+    'p': categoryId,
     't': scheduledAt,
     'n': notificationId,
     if (fireAt != null) 'fire': fireAt,
@@ -44,8 +44,8 @@ class AlarmPayload {
       final Object? data = jsonDecode(raw);
       if (data is! Map) return null;
       return AlarmPayload(
-        medicineId: (data['m'] as num?)?.toInt() ?? 0,
-        patientId: (data['p'] as num?)?.toInt() ?? 0,
+        reminderId: (data['m'] as num?)?.toInt() ?? 0,
+        categoryId: (data['p'] as num?)?.toInt() ?? 0,
         scheduledAt: (data['t'] as num?)?.toInt() ?? 0,
         fireAt: (data['fire'] as num?)?.toInt(),
         notificationId: (data['n'] as num?)?.toInt() ?? 0,
@@ -65,8 +65,15 @@ class NotificationService {
 
   // ملاحظة: إعدادات القناة (الصوت، الأهمية، الاهتزاز) تُثبَّت عند أول إنشاء
   // ولا يمكن تغييرها بعدها، لذلك نرفع رقم النسخة عند كل تغيير.
-  static const String alarmChannelId = 'dawaii_alarm_v3';
-  static const String quietChannelId = 'dawaii_quiet_v3';
+  static const String alarmChannelId = 'dhakkirni_alarm_v1';
+  static const String quietChannelId = 'dhakkirni_quiet_v1';
+
+  static const String alarmChannelName = 'منبه التذكيرات';
+  static const String alarmChannelDescription =
+      'تنبيه قوي بصوت مستمر عند موعد التذكير';
+  static const String quietChannelName = 'تذكير هادئ';
+  static const String quietChannelDescription =
+      'إشعار عادي بصوت قصير عند موعد التذكير';
 
   /// هل نجح تحميل نغمة المنبه المرفقة؟ إن فشلت نستعمل نغمة الجهاز الافتراضية
   /// بدل أن تتعطّل كل التنبيهات.
@@ -85,7 +92,7 @@ class NotificationService {
   static Future<bool> _flushSchedule() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
     try {
-      return await const MethodChannel('dawaii/alarm')
+      return await const MethodChannel('dhakkirni/alarm')
               .invokeMethod<bool>('flushSchedule') ??
           false;
     } on PlatformException {
@@ -96,7 +103,7 @@ class NotificationService {
   }
 
   // Do not recycle a visible alarm's ID on every refresh. Tapping an old
-  // notification must never cancel a different upcoming dose.
+  // notification must never cancel a different upcoming reminder.
   static int _sequence = DateTime.now().microsecondsSinceEpoch % 2000000000;
   static int _newId(Set<int> reserved) {
     do {
@@ -187,24 +194,12 @@ class NotificationService {
     final AndroidFlutterLocalNotificationsPlugin? android = _android;
     if (android == null) return;
 
-    // تنظيف قنوات النسخ القديمة.
-    for (final String old in <String>[
-      'dawaii_alarm_v1',
-      'dawaii_quiet_v1',
-      'dawaii_alarm_v2',
-      'dawaii_quiet_v2',
-    ]) {
-      try {
-        await android.deleteNotificationChannel(channelId: old);
-      } catch (_) {}
-    }
-
     Future<void> createAlarmChannel({required bool withSound}) =>
         android.createNotificationChannel(
           AndroidNotificationChannel(
             alarmChannelId,
-            'منبه الدواء',
-            description: 'تنبيه قوي بصوت مستمر عند موعد الدواء',
+            alarmChannelName,
+            description: alarmChannelDescription,
             importance: Importance.max,
             playSound: true,
             sound: withSound ? alarmSound : null,
@@ -237,8 +232,8 @@ class NotificationService {
     await android.createNotificationChannel(
       AndroidNotificationChannel(
         quietChannelId,
-        'تذكير هادئ بالدواء',
-        description: 'إشعار عادي بصوت قصير عند موعد الدواء',
+        quietChannelName,
+        description: quietChannelDescription,
         importance: Importance.high,
         playSound: true,
         enableVibration: true,
@@ -298,8 +293,8 @@ class NotificationService {
     final AndroidNotificationDetails android = alarm
         ? AndroidNotificationDetails(
             alarmChannelId,
-            'منبه الدواء',
-            channelDescription: 'تنبيه قوي بصوت مستمر عند موعد الدواء',
+            alarmChannelName,
+            channelDescription: alarmChannelDescription,
             importance: Importance.max,
             priority: Priority.max,
             category: AndroidNotificationCategory.alarm,
@@ -327,8 +322,8 @@ class NotificationService {
           )
         : AndroidNotificationDetails(
             quietChannelId,
-            'تذكير هادئ بالدواء',
-            channelDescription: 'إشعار عادي بصوت قصير عند موعد الدواء',
+            quietChannelName,
+            channelDescription: quietChannelDescription,
             importance: Importance.high,
             priority: Priority.high,
             category: AndroidNotificationCategory.reminder,
@@ -344,8 +339,8 @@ class NotificationService {
   static const List<AndroidNotificationAction> _actions =
       <AndroidNotificationAction>[
         AndroidNotificationAction(
-          NotifAction.taken,
-          'أخذت الدواء',
+          NotifAction.done,
+          'تم',
           showsUserInterface: true,
           cancelNotification: true,
         ),
@@ -357,22 +352,20 @@ class NotificationService {
         ),
       ];
 
-  static String _title(DoseGroup g, String patientName) {
-    if (g.medicines.length == 1) {
-      final String name = g.medicines.first.name;
-      return patientName.isEmpty
-          ? 'موعد الدواء: $name'
-          : 'موعد دواء $patientName: $name';
+  static String _title(ReminderGroup g, String categoryName) {
+    if (g.reminders.length == 1) {
+      final String name = g.reminders.first.name;
+      return categoryName.isEmpty ? 'تذكير: $name' : '$categoryName: $name';
     }
-    return patientName.isEmpty
-        ? 'موعد ${g.medicines.length} أدوية'
-        : 'موعد أدوية $patientName (${g.medicines.length})';
+    return categoryName.isEmpty
+        ? '${g.reminders.length} تذكيرات الآن'
+        : '$categoryName: ${g.reminders.length} تذكيرات';
   }
 
-  static String _body(DoseGroup g, DateTime at) {
-    if (g.medicines.length == 1) {
-      final Medicine m = g.medicines.first;
-      return '${Fmt.countUnit(m.dose, m.unit)} — الساعة ${Fmt.timeOf(at)}';
+  static String _body(ReminderGroup g, DateTime at) {
+    if (g.reminders.length == 1) {
+      final Reminder m = g.reminders.first;
+      return '${m.kind.label} — الساعة ${Fmt.timeOf(at)}';
     }
     return '${g.names} — الساعة ${Fmt.timeOf(at)}';
   }
@@ -381,13 +374,13 @@ class NotificationService {
 
   /// تحديث التنبيهات في مكانها مع إبقاء اختبار الإقلاع مستقلاً.
   ///
-  /// [groups] مجموعة واحدة لكل (مريض + وقت): كل أدوية المريض المستحقّة في
-  /// نفس اللحظة تُنبَّه بتنبيه واحد بدل تنبيه لكل دواء.
+  /// [groups] مجموعة واحدة لكل (قائمة + وقت): كل تذكيرات القائمة المستحقّة في
+  /// نفس اللحظة تُنبَّه بتنبيه واحد بدل تنبيه لكل تذكير.
   static Future<void> rescheduleAll({
-    required List<DoseGroup> groups,
-    required Map<int, String> patientNames,
+    required List<ReminderGroup> groups,
+    required Map<int, String> categoryNames,
     required List<Snooze> snoozes,
-    required Map<int, Medicine> medicinesById,
+    required Map<int, Reminder> remindersById,
   }) async {
     if (!_ready) {
       lastScheduleError = initError ?? 'خدمة التنبيهات غير جاهزة';
@@ -413,20 +406,20 @@ class NotificationService {
       if (payload == null) continue;
       stale.add(p.id);
       final fire = payload.fireAt ?? payload.scheduledAt;
-      existing['${payload.patientId}:${payload.scheduledAt}:$fire'] = p.id;
+      existing['${payload.categoryId}:${payload.scheduledAt}:$fire'] = p.id;
     }
 
     final now = DateTime.now();
-    final plan = <({DoseGroup group, int key})>[
+    final plan = <({ReminderGroup group, int key})>[
       for (final group in groups.take(maxScheduled))
         (group: group, key: group.scheduledAt),
     ];
     final deferred = <String, List<Snooze>>{};
     for (final s in snoozes) {
-      final med = medicinesById[s.medicineId];
-      if (med == null || !med.active || med.patientId != s.patientId ||
+      final rem = remindersById[s.reminderId];
+      if (rem == null || !rem.active || rem.categoryId != s.categoryId ||
           s.fireAt <= now.millisecondsSinceEpoch) continue;
-      deferred.putIfAbsent('${s.patientId}:${s.scheduledAt}:${s.fireAt}',
+      deferred.putIfAbsent('${s.categoryId}:${s.scheduledAt}:${s.fireAt}',
           () => <Snooze>[]).add(s);
     }
     final ordered = deferred.values.toList()
@@ -434,10 +427,10 @@ class NotificationService {
     for (final list in ordered.take(40)) {
       final first = list.first;
       plan.add((
-        group: DoseGroup(
-          patientId: first.patientId,
+        group: ReminderGroup(
+          categoryId: first.categoryId,
           time: DateTime.fromMillisecondsSinceEpoch(first.fireAt),
-          medicines: list.map((s) => medicinesById[s.medicineId]!).toList(),
+          reminders: list.map((s) => remindersById[s.reminderId]!).toList(),
         ),
         key: first.scheduledAt,
       ));
@@ -446,7 +439,7 @@ class NotificationService {
     final ids = <int>[];
     for (final item in plan) {
       final g = item.group;
-      final id = existing['${g.patientId}:${item.key}:${g.scheduledAt}']
+      final id = existing['${g.categoryId}:${item.key}:${g.scheduledAt}']
           ?? _newId(reserved);
       stale.remove(id);
       ids.add(id);
@@ -468,7 +461,7 @@ class NotificationService {
       final scheduled = await _scheduleGroup(
         id: ids[i],
         group: g,
-        patientName: patientNames[g.patientId] ?? '',
+        categoryName: categoryNames[g.categoryId] ?? '',
         at: g.time,
         scheduledKey: item.key,
         exactAllowed: exactAllowed,
@@ -488,30 +481,30 @@ class NotificationService {
     } else if (!persisted) {
       lastScheduleError = 'تعذّر تأكيد حفظ التنبيهات بعد إعادة التشغيل.';
     } else if (!await notificationsEnabled()) {
-      lastScheduleError = 'إشعارات دوائي متوقفة. فعّلها من إعدادات الهاتف.';
+      lastScheduleError = 'إشعارات ذكرني متوقفة. فعّلها من إعدادات الهاتف.';
     } else if (groups.length > maxScheduled || ordered.length > 40) {
       lastScheduleError =
           'عدد المواعيد أكبر من السعة ($maxScheduled). جُدولت أقرب المواعيد فقط.';
     }
     debugPrint(
-      'Dawaii: scheduled=$lastScheduledCount, failures=$failures, '
+      'Dhakkirni: scheduled=$lastScheduledCount, failures=$failures, '
       'exactAllowed=$exactAllowed',
     );
   }
 
   static Future<bool> _scheduleGroup({
     required int id,
-    required DoseGroup group,
-    required String patientName,
+    required ReminderGroup group,
+    required String categoryName,
     required DateTime at,
     required int scheduledKey,
     required bool exactAllowed,
   }) async {
     final AlarmPayload payload = AlarmPayload(
-      medicineId: group.medicines.length == 1
-          ? (group.medicines.first.id ?? 0)
+      reminderId: group.reminders.length == 1
+          ? (group.reminders.first.id ?? 0)
           : 0,
-      patientId: group.patientId,
+      categoryId: group.categoryId,
       scheduledAt: scheduledKey,
       notificationId: id,
       fireAt: at.millisecondsSinceEpoch,
@@ -521,7 +514,7 @@ class NotificationService {
     // same instant as UTC to Android, without guessing a zone from an offset.
     Future<void> schedule(AndroidScheduleMode mode) => _plugin.zonedSchedule(
       id: id,
-      title: _title(group, patientName),
+      title: _title(group, categoryName),
       body: _body(group, at),
       scheduledDate: tz.TZDateTime.from(
         at.isAfter(DateTime.now()) ? at : DateTime.now().add(const Duration(seconds: 1)),
@@ -559,7 +552,7 @@ class NotificationService {
         }
       }
       // The permission can be revoked between the check and scheduling.
-      // Keep an inexact reminder rather than losing the dose entirely.
+      // Keep an inexact reminder rather than losing it entirely.
       debugPrint('فشلت الجدولة الدقيقة $id، تجربة بديلة: $e');
       try {
         await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
@@ -602,7 +595,7 @@ class NotificationService {
     }
   }
 
-  /// إلغاء إشعار واحد (عند الضغط على «أخذت الدواء»).
+  /// إلغاء إشعار واحد (عند الضغط على «تم»).
   static Future<void> cancel(int id) async {
     try {
       await _plugin.cancel(id: id);
@@ -621,7 +614,7 @@ class NotificationService {
   static Future<void> showTest({required bool alarm}) async {
     final AndroidNotificationDetails android = AndroidNotificationDetails(
       alarm ? alarmChannelId : quietChannelId,
-      alarm ? 'منبه الدواء' : 'تذكير هادئ بالدواء',
+      alarm ? alarmChannelName : quietChannelName,
       importance: alarm ? Importance.max : Importance.high,
       priority: alarm ? Priority.max : Priority.high,
       category: alarm
@@ -641,7 +634,7 @@ class NotificationService {
       id: 999999,
       title: 'تجربة التنبيه',
       body: alarm
-          ? 'هكذا سيرن المنبه عند موعد الدواء'
+          ? 'هكذا سيرن المنبه عند موعد التذكير'
           : 'هكذا سيظهر التذكير الهادئ',
       notificationDetails: NotificationDetails(android: android),
       payload: '',

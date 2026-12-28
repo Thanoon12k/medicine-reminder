@@ -1,4 +1,4 @@
-package com.thahabi.dawai
+package com.thahabi.dhakkirni
 
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -77,7 +77,7 @@ class MainActivity : FlutterActivity() {
             if (vibrate) startVibration()
             true
         } catch (e: Exception) {
-            android.util.Log.e("DawaiiAlarm", "تعذّر تشغيل صوت المنبه", e)
+            android.util.Log.e("DhakkirniAlarm", "تعذّر تشغيل صوت المنبه", e)
             false
         }
     }
@@ -127,6 +127,6 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
-        private const val CHANNEL = "dawaii/alarm"
+        private const val CHANNEL = "dhakkirni/alarm"
     }
 }

@@ -5,40 +5,40 @@ import '../core/palette.dart';
 import '../core/theme.dart';
 import '../data/app_state.dart';
 import '../models/models.dart';
-import '../widgets/blister.dart';
+import '../widgets/progress_strip.dart';
 import '../widgets/common.dart';
 import '../widgets/jar.dart';
-import '../widgets/pill_art.dart';
+import '../widgets/token_art.dart';
 import 'home_screen.dart';
-import 'medicine_form_screen.dart';
+import 'reminder_form_screen.dart';
 
-class MedicineDetailScreen extends StatelessWidget {
-  const MedicineDetailScreen({super.key, required this.medicineId});
+class ReminderDetailScreen extends StatelessWidget {
+  const ReminderDetailScreen({super.key, required this.reminderId});
 
-  final int medicineId;
+  final int reminderId;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: appState,
       builder: (BuildContext context, Widget? _) {
-        final Medicine? m = appState.medicineById(medicineId);
+        final Reminder? m = appState.reminderById(reminderId);
         if (m == null) {
           return const AppBackground(
             child: Scaffold(
               backgroundColor: Colors.transparent,
-              body: Center(child: Text('حُذف هذا الدواء')),
+              body: Center(child: Text('حُذف هذا التذكير')),
             ),
           );
         }
 
-        final List<DoseLog> logs = appState.patientLogs
-            .where((DoseLog l) => l.medicineId == medicineId && l.isTaken)
+        final List<DoneLog> logs = appState.categoryLogs
+            .where((DoneLog l) => l.reminderId == reminderId && l.isDone)
             .toList()
-          ..sort((DoseLog a, DoseLog b) => a.takenAt.compareTo(b.takenAt));
+          ..sort((DoneLog a, DoneLog b) => a.doneAt.compareTo(b.doneAt));
 
-        final List<DoseOccurrence> today = appState.todayOccurrences
-            .where((DoseOccurrence o) => o.medicine.id == medicineId)
+        final List<Occurrence> today = appState.todayOccurrences
+            .where((Occurrence o) => o.reminder.id == reminderId)
             .toList();
 
         return AppBackground(
@@ -54,8 +54,8 @@ class MedicineDetailScreen extends StatelessWidget {
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
-                      builder: (_) => MedicineFormScreen(
-                        patientId: m.patientId,
+                      builder: (_) => ReminderFormScreen(
+                        categoryId: m.categoryId,
                         existing: m,
                       ),
                     ),
@@ -68,60 +68,58 @@ class MedicineDetailScreen extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
                 children: <Widget>[
-                  _Header(medicine: m),
+                  _Header(reminder: m),
                   const SizedBox(height: 18),
 
-                  const SectionTitle('الحبوب المتبقية'),
-                  BlisterStrip(
-                    form: m.form,
+                  const SectionTitle('التقدّم نحو الهدف'),
+                  ProgressStrip(
+                    kind: m.kind,
                     colorIndex: m.colorIndex,
-                    total: m.totalUnits,
-                    remaining: m.remainingUnits,
+                    total: m.goalCount,
+                    remaining: m.remainingCount,
                   ),
-                  if (m.totalUnits > 0) ...<Widget>[
+                  if (m.goalCount > 0) ...<Widget>[
                     const SizedBox(height: 12),
                     Row(
                       children: <Widget>[
                         Expanded(
                           child: _Stat(
-                            value: Fmt.n(m.remainingUnits.round()),
+                            value: Fmt.n(m.remainingCount),
                             label: 'المتبقي',
                             color: AppColors.primary,
                           ),
                         ),
                         Expanded(
                           child: _Stat(
-                            value: Fmt.n(m.takenUnits),
-                            label: 'المأخوذ',
+                            value: Fmt.n(m.completedCount),
+                            label: 'المنجز',
                             color: AppColors.green,
                           ),
                         ),
                         Expanded(
                           child: _Stat(
-                            value: Fmt.n(m.daysLeftByStock),
-                            label: 'يكفي أيام',
-                            color: m.daysLeftByStock <= 3
-                                ? AppColors.red
-                                : AppColors.ink,
+                            value: Fmt.n(m.goalCount),
+                            label: 'الهدف',
+                            color: AppColors.ink,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      onPressed: () => _refillDialog(context, m),
-                      icon: const Icon(Icons.add_box_outlined, size: 26),
-                      label: const Text('تعبئة كمية جديدة'),
+                      onPressed: () => _extendDialog(context, m),
+                      icon: const Icon(Icons.flag_outlined, size: 26),
+                      label: const Text('زيادة الهدف'),
                     ),
                   ],
 
-                  const SectionTitle('جرعات اليوم'),
+                  const SectionTitle('مواعيد اليوم'),
                   if (today.isEmpty)
                     const SoftCard(
                       child: Padding(
                         padding: EdgeInsets.symmetric(vertical: 10),
                         child: Text(
-                          'لا توجد جرعة من هذا الدواء اليوم.',
+                          'لا يوجد موعد لهذا التذكير اليوم.',
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 18, color: AppColors.muted),
                         ),
@@ -129,13 +127,13 @@ class MedicineDetailScreen extends StatelessWidget {
                     )
                   else
                     ...today.map(
-                      (DoseOccurrence o) => Padding(
+                      (Occurrence o) => Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: DoseCard(occurrence: o),
+                        child: OccurrenceCard(occurrence: o),
                       ),
                     ),
 
-                  const SectionTitle('ما أخذته من هذا الدواء'),
+                  const SectionTitle('ما أنجزته من هذا التذكير'),
                   SoftCard(
                     padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
                     child: Column(
@@ -143,20 +141,20 @@ class MedicineDetailScreen extends StatelessWidget {
                         SizedBox(
                           height: 230,
                           child: JarView(
-                            pills: logs
+                            tokens: logs
                                 .map(
-                                  (DoseLog l) =>
-                                      JarPill(l.form, l.colorIndex),
+                                  (DoneLog l) =>
+                                      JarToken(l.kind, l.colorIndex),
                                 )
                                 .toList(),
                             dropSignal: appState.lastDropKey,
                             emptyText:
-                                'لم تأخذ جرعة من هذا الدواء بعد.\nكل جرعة ستنزل هنا.',
+                                'لم تُنجز هذا التذكير بعد.\nكل إنجاز ينزل هنا كشارة.',
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'مجموع الجرعات المأخوذة: ${Fmt.n(logs.length)}',
+                          'مجموع مرات الإنجاز: ${Fmt.n(logs.length)}',
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -179,9 +177,9 @@ class MedicineDetailScreen extends StatelessWidget {
                               .join('  •  '),
                         ),
                         _DetailRow(
-                          icon: Icons.medication_outlined,
-                          label: 'الجرعة',
-                          value: Fmt.countUnit(m.dose, m.unit),
+                          icon: m.kind.icon,
+                          label: 'النوع',
+                          value: m.kind.label,
                         ),
                         _DetailRow(
                           icon: Icons.calendar_today_outlined,
@@ -238,18 +236,18 @@ String _weekdaysText(int mask) {
   return names.isEmpty ? '—' : names.join('، ');
 }
 
-Future<void> _refillDialog(BuildContext context, Medicine m) async {
-  int amount = 30;
+Future<void> _extendDialog(BuildContext context, Reminder m) async {
+  int amount = 10;
   final bool? ok = await showDialog<bool>(
     context: context,
     builder: (BuildContext context) => StatefulBuilder(
       builder: (BuildContext context, StateSetter setState) => AlertDialog(
-        title: const Text('تعبئة كمية جديدة'),
+        title: const Text('زيادة الهدف'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(
-              'الكمية الحالية: ${Fmt.n(m.remainingUnits.round())} ${m.form.stockUnit}',
+              'الهدف الحالي: ${Fmt.n(m.goalCount)} مرة (المتبقي ${Fmt.n(m.remainingCount)})',
               style: const TextStyle(fontSize: 18, color: AppColors.muted),
             ),
             const SizedBox(height: 16),
@@ -258,7 +256,7 @@ Future<void> _refillDialog(BuildContext context, Medicine m) async {
               min: 1,
               max: 500,
               step: 1,
-              suffix: m.form.stockUnit,
+              suffix: 'مرة',
               onChanged: (num v) => setState(() => amount = v.toInt()),
             ),
             const SizedBox(height: 12),
@@ -290,12 +288,12 @@ Future<void> _refillDialog(BuildContext context, Medicine m) async {
       ),
     ),
   );
-  if (ok == true) await appState.refill(m, amount);
+  if (ok == true) await appState.extendGoal(m, amount);
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.medicine});
-  final Medicine medicine;
+  const _Header({required this.reminder});
+  final Reminder reminder;
 
   @override
   Widget build(BuildContext context) {
@@ -303,9 +301,9 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 18),
       child: Row(
         children: <Widget>[
-          PillIcon(
-            form: medicine.form,
-            colorIndex: medicine.colorIndex,
+          KindIcon(
+            kind: reminder.kind,
+            colorIndex: reminder.colorIndex,
             size: 82,
           ),
           const SizedBox(width: 16),
@@ -314,7 +312,7 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  medicine.name,
+                  reminder.name,
                   style: const TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w800,
@@ -322,8 +320,7 @@ class _Header extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${medicine.form.label} • ${Fmt.countUnit(medicine.dose, medicine.unit)} '
-                  '• ${Fmt.n(medicine.times.length)} مرة باليوم',
+                  '${reminder.kind.label} • ${Fmt.n(reminder.times.length)} مرة باليوم',
                   style: const TextStyle(fontSize: 17, color: AppColors.muted),
                 ),
               ],

@@ -9,21 +9,21 @@ import '../services/alarm_audio.dart';
 import '../services/notifications.dart';
 import '../services/speech.dart';
 import '../widgets/common.dart';
-import '../widgets/pill_art.dart';
+import '../widgets/token_art.dart';
 
-/// شاشة المنبه — تعرض **كل** أدوية المريض المستحقّة في نفس اللحظة.
+/// شاشة المنبه — تعرض **كل** تذكيرات القائمة المستحقّة في نفس اللحظة.
 ///
-/// سابقاً كان لكل دواء منبه منفصل، فتتزاحم عدة شاشات وأصوات، وتضيع
-/// بقية الجرعات دون تسجيل عند الاستجابة لواحد منها.
+/// سابقاً كان لكل تذكير منبه منفصل، فتتزاحم عدة شاشات وأصوات، وتضيع
+/// بقية التذكيرات دون تسجيل عند الاستجابة لواحد منها.
 class AlarmScreen extends StatefulWidget {
   const AlarmScreen({
     super.key,
-    required this.patientId,
+    required this.categoryId,
     required this.scheduledAt,
     required this.notificationId,
   });
 
-  final int patientId;
+  final int categoryId;
   final int scheduledAt;
   final int notificationId;
 
@@ -43,8 +43,8 @@ class _AlarmScreenState extends State<AlarmScreen>
   DateTime get _scheduled =>
       DateTime.fromMillisecondsSinceEpoch(widget.scheduledAt);
 
-  List<DoseOccurrence> get _group =>
-      appState.occurrencesAt(widget.patientId, _scheduled);
+  List<Occurrence> get _group =>
+      appState.occurrencesAt(widget.categoryId, _scheduled);
 
   @override
   void initState() {
@@ -65,16 +65,16 @@ class _AlarmScreenState extends State<AlarmScreen>
 
   Future<void> _startVoice() async {
     if (!appState.voiceEnabled || !Speech.ready) return;
-    final List<DoseOccurrence> list = _group;
+    final List<Occurrence> list = _group;
     if (list.isEmpty) return;
-    final Patient? patient = appState.patientById(widget.patientId);
+    final ReminderCategory? category = appState.categoryById(widget.categoryId);
 
-    final StringBuffer b = StringBuffer('وقت الدواء');
-    if (patient != null && patient.name.trim().isNotEmpty) {
-      b.write('، ${patient.name}');
+    final StringBuffer b = StringBuffer('تذكير');
+    if (category != null && category.name.trim().isNotEmpty) {
+      b.write('، ${category.name}');
     }
-    for (final DoseOccurrence o in list) {
-      b.write('، ${o.medicine.name}');
+    for (final Occurrence o in list) {
+      b.write('، ${o.reminder.name}');
     }
     final String text = b.toString();
 
@@ -89,14 +89,14 @@ class _AlarmScreenState extends State<AlarmScreen>
 
   Future<void> _stopSound() async {
     await AlarmAudio.stop();
-    // نلغي هذا التنبيه فقط — cancelAll كان يلغي منبهات المرضى الآخرين
-    // في نفس اللحظة دون تسجيل جرعاتهم.
+    // نلغي هذا التنبيه فقط — cancelAll كان يلغي منبهات القوائم الأخرى
+    // في نفس اللحظة دون تسجيلها.
     if (widget.notificationId > 0) {
       await NotificationService.cancel(widget.notificationId);
     }
   }
 
-  /// إنهاء المنبه كاملاً ثم عرض منبه مريض آخر إن وُجد في نفس اللحظة.
+  /// إنهاء المنبه كاملاً ثم عرض منبه قائمة أخرى إن وُجد في نفس اللحظة.
   Future<void> _finish(Future<void> Function() action) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -105,18 +105,18 @@ class _AlarmScreenState extends State<AlarmScreen>
     await action();
     if (!mounted) return;
 
-    final ({int patientId, DateTime time})? next = appState.pendingGroupAfter(
-      excludePatientId: widget.patientId,
+    final ({int categoryId, DateTime time})? next = appState.pendingGroupAfter(
+      excludeCategoryId: widget.categoryId,
       time: _scheduled,
     );
 
     final NavigatorState nav = Navigator.of(context);
     if (next != null) {
-      // مريض آخر له دواء في نفس الوقت — نعرض منبهه بعد هذا.
+      // قائمة أخرى لها تذكير في نفس الوقت — نعرض منبهها بعد هذا.
       nav.pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => AlarmScreen(
-            patientId: next.patientId,
+            categoryId: next.categoryId,
             scheduledAt: next.time.millisecondsSinceEpoch,
             notificationId: 0,
           ),
@@ -132,11 +132,11 @@ class _AlarmScreenState extends State<AlarmScreen>
     }
   }
 
-  /// تسجيل دواء واحد من المجموعة دون إغلاق الشاشة.
-  Future<void> _takeOne(DoseOccurrence o) async {
-    await appState.takeDose(o.medicine, o.time);
+  /// تسجيل تذكير واحد من المجموعة دون إغلاق الشاشة.
+  Future<void> _doneOne(Occurrence o) async {
+    await appState.markDone(o.reminder, o.time);
     if (!mounted) return;
-    if (_group.every((DoseOccurrence e) => !e.isPending)) {
+    if (_group.every((Occurrence e) => !e.isPending)) {
       await _finish(() async {});
     } else {
       setState(() {});
@@ -148,8 +148,8 @@ class _AlarmScreenState extends State<AlarmScreen>
     return AnimatedBuilder(
       animation: appState,
       builder: (BuildContext context, Widget? _) {
-        final List<DoseOccurrence> list = _group;
-        final Patient? patient = appState.patientById(widget.patientId);
+        final List<Occurrence> list = _group;
+        final ReminderCategory? category = appState.categoryById(widget.categoryId);
 
         if (list.isEmpty) return _empty(context);
 
@@ -168,13 +168,13 @@ class _AlarmScreenState extends State<AlarmScreen>
                     children: <Widget>[
                       _banner(list.length),
                       const SizedBox(height: 14),
-                      if (patient != null)
+                      if (category != null)
                         Text(
-                          patient.name,
+                          category.name,
                           style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.w800,
-                            color: patientColorAt(patient.colorIndex),
+                            color: categoryColorAt(category.colorIndex),
                           ),
                         ),
                       Text(
@@ -217,8 +217,8 @@ class _AlarmScreenState extends State<AlarmScreen>
           const SizedBox(width: 8),
           Text(
             count == 1
-                ? 'موعد الدواء الآن'
-                : 'موعد ${Fmt.n(count)} أدوية الآن',
+                ? 'حان موعد التذكير'
+                : 'حان موعد ${Fmt.n(count)} تذكيرات',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 20,
@@ -230,8 +230,8 @@ class _AlarmScreenState extends State<AlarmScreen>
     );
   }
 
-  Widget _singleView(DoseOccurrence o) {
-    final Medicine m = o.medicine;
+  Widget _singleView(Occurrence o) {
+    final Reminder m = o.reminder;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
@@ -239,7 +239,7 @@ class _AlarmScreenState extends State<AlarmScreen>
           scale: Tween<double>(begin: 0.9, end: 1.08).animate(
             CurvedAnimation(parent: _pulse, curve: Curves.easeInOut),
           ),
-          child: PillIcon(form: m.form, colorIndex: m.colorIndex, size: 160),
+          child: KindIcon(kind: m.kind, colorIndex: m.colorIndex, size: 160),
         ),
         const SizedBox(height: 22),
         Text(
@@ -253,7 +253,7 @@ class _AlarmScreenState extends State<AlarmScreen>
         ),
         const SizedBox(height: 8),
         Text(
-          Fmt.countUnit(m.dose, m.unit),
+          m.kind.label,
           style: const TextStyle(
             fontSize: 25,
             fontWeight: FontWeight.w700,
@@ -279,13 +279,13 @@ class _AlarmScreenState extends State<AlarmScreen>
     );
   }
 
-  Widget _listView(List<DoseOccurrence> list) {
+  Widget _listView(List<Occurrence> list) {
     return ListView.separated(
       itemCount: list.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (BuildContext context, int i) {
-        final DoseOccurrence o = list[i];
-        final Medicine m = o.medicine;
+        final Occurrence o = list[i];
+        final Reminder m = o.reminder;
         final bool done = !o.isPending;
         return SoftCard(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -297,8 +297,8 @@ class _AlarmScreenState extends State<AlarmScreen>
             children: <Widget>[
               Opacity(
                 opacity: done ? 0.45 : 1,
-                child: PillIcon(
-                  form: m.form,
+                child: KindIcon(
+                  kind: m.kind,
                   colorIndex: m.colorIndex,
                   size: 50,
                 ),
@@ -317,7 +317,7 @@ class _AlarmScreenState extends State<AlarmScreen>
                       ),
                     ),
                     Text(
-                      Fmt.countUnit(m.dose, m.unit),
+                      m.kind.label,
                       style: const TextStyle(
                         fontSize: 16,
                         color: AppColors.muted,
@@ -346,7 +346,7 @@ class _AlarmScreenState extends State<AlarmScreen>
                       padding: EdgeInsets.zero,
                       shape: const CircleBorder(),
                     ),
-                    onPressed: _busy ? null : () => _takeOne(o),
+                    onPressed: _busy ? null : () => _doneOne(o),
                     child: const Icon(Icons.check, size: 28),
                   ),
                 ),
@@ -357,18 +357,18 @@ class _AlarmScreenState extends State<AlarmScreen>
     );
   }
 
-  Widget _actions(List<DoseOccurrence> list, bool single) {
-    final int remaining = list.where((DoseOccurrence o) => o.isPending).length;
+  Widget _actions(List<Occurrence> list, bool single) {
+    final int remaining = list.where((Occurrence o) => o.isPending).length;
     return Column(
       children: <Widget>[
         BigButton(
           label: single
-              ? 'أخذت الدواء'
-              : 'أخذت الكل (${Fmt.n(remaining)})',
+              ? 'تم'
+              : 'تم الكل (${Fmt.n(remaining)})',
           icon: Icons.check_rounded,
           color: AppColors.green,
           height: 74,
-          onPressed: _busy ? null : () => _finish(() => appState.takeGroup(list)),
+          onPressed: _busy ? null : () => _finish(() => appState.doneGroup(list)),
         ),
         const SizedBox(height: 10),
         Row(
@@ -422,7 +422,7 @@ class _AlarmScreenState extends State<AlarmScreen>
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 const Text(
-                  'لا توجد جرعة مستحقّة الآن',
+                  'لا يوجد تذكير مستحق الآن',
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 20),

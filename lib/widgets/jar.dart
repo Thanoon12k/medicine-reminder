@@ -4,28 +4,28 @@ import 'package:flutter/material.dart';
 
 import '../core/palette.dart';
 import '../models/models.dart';
-import 'pill_art.dart';
+import 'token_art.dart';
 
-/// حبة داخل العلبة.
-class JarPill {
-  const JarPill(this.form, this.colorIndex);
-  final MedForm form;
+/// شارة إنجاز داخل الجرّة.
+class JarToken {
+  const JarToken(this.kind, this.colorIndex);
+  final ReminderKind kind;
   final int colorIndex;
 }
 
-/// العلبة الزجاجية التي تتجمّع فيها كل حبة أخذها المريض.
+/// الجرّة الزجاجية التي تتجمّع فيها شارة لكل تذكير أنجزته.
 class JarView extends StatefulWidget {
   const JarView({
     super.key,
-    required this.pills,
+    required this.tokens,
     this.dropSignal,
     this.maxDrawn = 150,
-    this.emptyText = 'العلبة فارغة\nكل حبة تأخذها ستنزل هنا',
+    this.emptyText = 'الجرّة فارغة\nكل تذكير تنجزه ينزل هنا كشارة',
   });
 
-  final List<JarPill> pills;
+  final List<JarToken> tokens;
 
-  /// عند تغيّر هذه القيمة تُشغَّل حركة سقوط آخر حبة.
+  /// عند تغيّر هذه القيمة تُشغَّل حركة سقوط آخر شارة.
   final String? dropSignal;
 
   final int maxDrawn;
@@ -64,11 +64,11 @@ class _JarViewState extends State<JarView> with SingleTickerProviderStateMixin {
       builder: (BuildContext context, Widget? child) {
         return CustomPaint(
           painter: _JarPainter(
-            pills: widget.pills,
+            tokens: widget.tokens,
             drop: _controller.value,
             maxDrawn: widget.maxDrawn,
           ),
-          child: widget.pills.isEmpty
+          child: widget.tokens.isEmpty
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 40),
@@ -93,12 +93,12 @@ class _JarViewState extends State<JarView> with SingleTickerProviderStateMixin {
 
 class _JarPainter extends CustomPainter {
   _JarPainter({
-    required this.pills,
+    required this.tokens,
     required this.drop,
     required this.maxDrawn,
   });
 
-  final List<JarPill> pills;
+  final List<JarToken> tokens;
   final double drop;
   final int maxDrawn;
 
@@ -166,7 +166,7 @@ class _JarPainter extends CustomPainter {
         ).createShader(Rect.fromLTWH(0, 0, w, h)),
     );
 
-    // الحبوب في الداخل
+    // الشارات في الداخل
     final Rect inner = Rect.fromLTRB(
       cx - bodyW / 2 + bodyW * 0.06,
       bodyTop + h * 0.20,
@@ -175,7 +175,7 @@ class _JarPainter extends CustomPainter {
     );
     canvas.save();
     canvas.clipPath(jar);
-    _paintPills(canvas, inner);
+    _paintTokens(canvas, inner);
     canvas.restore();
 
     // انعكاس الضوء على الزجاج
@@ -240,23 +240,23 @@ class _JarPainter extends CustomPainter {
     );
   }
 
-  void _paintPills(Canvas canvas, Rect inner) {
-    final int total = pills.length;
+  void _paintTokens(Canvas canvas, Rect inner) {
+    final int total = tokens.length;
     if (total == 0) return;
 
     final int drawn = math.min(total, maxDrawn);
-    final List<JarPill> visible = pills.sublist(total - drawn);
+    final List<JarToken> visible = tokens.sublist(total - drawn);
 
-    // حجم الحبة يتقلّص كلما امتلأت العلبة.
-    final double area = inner.width * inner.height * 0.58;
+    // حجم الشارة يتقلّص كلما امتلأت الجرّة.
+    final double area = inner.width * inner.height * 0.72;
     double cell = math.sqrt(area / drawn);
     cell = cell.clamp(inner.width / 13, inner.width / 3.6);
 
     final int cols = math.max(1, (inner.width / cell).floor());
-    final double rowH = cell * 0.60;
+    final double rowH = cell * 0.82;
 
     for (int i = 0; i < visible.length; i++) {
-      final JarPill pill = visible[i];
+      final JarToken token = visible[i];
       final int row = i ~/ cols;
       final int col = i % cols;
       final math.Random rnd = math.Random(i * 7919 + 13);
@@ -269,10 +269,10 @@ class _JarPainter extends CustomPainter {
       x += (rnd.nextDouble() - 0.5) * cell * 0.16;
       y += (rnd.nextDouble() - 0.5) * cell * 0.14;
 
-      final double angle = (rnd.nextDouble() - 0.5) * 2.4;
+      final double angle = (rnd.nextDouble() - 0.5) * 0.9;
 
       double opacity = 1;
-      // حركة سقوط آخر حبة
+      // حركة سقوط آخر شارة
       if (i == visible.length - 1 && drop < 1) {
         final double t = Curves.easeInQuad.transform(drop.clamp(0.0, 1.0));
         final double startY = inner.top - inner.height * 0.35;
@@ -285,11 +285,11 @@ class _JarPainter extends CustomPainter {
         width: cell * 0.94,
         height: cell * 0.94,
       );
-      PillArt.draw(
+      TokenArt.draw(
         canvas,
         r,
-        pill.form,
-        pillColorAt(pill.colorIndex),
+        token.kind,
+        tokenColorAt(token.colorIndex),
         angle: angle,
         opacity: opacity,
         shadow: false,
@@ -317,5 +317,5 @@ class _JarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _JarPainter old) =>
-      old.pills.length != pills.length || old.drop != drop;
+      old.tokens.length != tokens.length || old.drop != drop;
 }

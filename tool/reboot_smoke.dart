@@ -1,29 +1,29 @@
 import 'package:flutter/material.dart';
-import 'package:medicine_reminder_app/models/models.dart';
-import 'package:medicine_reminder_app/services/notifications.dart';
+import 'package:dhakkirni/models/models.dart';
+import 'package:dhakkirni/services/notifications.dart';
 
 /// Separate emulator entry point. Never compiled into the store app.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MaterialApp(home: Scaffold(body: Text('Dawai reboot test'))));
+  runApp(const MaterialApp(home: Scaffold(body: Text('Dhakkirni reboot test'))));
   await NotificationService.init(onResponse: (_, _) {});
   if ((await NotificationService.launchPayload()).$1 != null) return;
   if (!await NotificationService.scheduleRebootTest()) {
     throw StateError('Exact alarms, notifications or boot test unavailable');
   }
   final at = DateTime.now().add(const Duration(minutes: 2));
-  final medicine = Medicine(id: 1, patientId: 1, name: 'RebootTest');
+  final reminder = Reminder(id: 1, categoryId: 1, name: 'RebootTest');
   for (int i = 0; i < 2; i++) {
     await NotificationService.rescheduleAll(
-      groups: [DoseGroup(patientId: 1, time: at, medicines: [medicine])],
-      patientNames: const {},
+      groups: [ReminderGroup(categoryId: 1, time: at, reminders: [reminder])],
+      categoryNames: const {},
       snoozes: const [],
-      medicinesById: {1: medicine},
+      remindersById: {1: reminder},
     );
     if (NotificationService.lastScheduledCount != 1 ||
         NotificationService.usingInexactFallback) {
-      throw StateError('Exact dose not scheduled');
+      throw StateError('Exact reminder not scheduled');
     }
   }
-  debugPrint('DAWAI_DUE=${at.millisecondsSinceEpoch ~/ 1000}');
+  debugPrint('DHAKKIRNI_DUE=${at.millisecondsSinceEpoch ~/ 1000}');
 }

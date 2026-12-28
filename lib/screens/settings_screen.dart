@@ -8,7 +8,7 @@ import '../services/alarm_audio.dart';
 import '../services/notifications.dart';
 import '../services/speech.dart';
 import '../widgets/common.dart';
-import 'patients_screen.dart';
+import 'lists_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -156,7 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _SwitchRow(
                         icon: Icons.notifications_active_outlined,
                         title: 'المنبه القوي افتراضياً',
-                        subtitle: 'صوت مستمر وشاشة كاملة عند إضافة دواء جديد',
+                        subtitle: 'صوت مستمر وشاشة كاملة عند إضافة تذكير جديد',
                         value: appState.defaultAlarmMode,
                         onChanged: appState.setDefaultAlarmMode,
                       ),
@@ -247,8 +247,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: <Widget>[
                       _SwitchRow(
                         icon: Icons.record_voice_over_outlined,
-                        title: 'نطق اسم الدواء',
-                        subtitle: 'يُقرأ اسم المريض والدواء والجرعة فوق صوت المنبه',
+                        title: 'نطق عنوان التذكير',
+                        subtitle: 'يُقرأ اسم القائمة وعنوان التذكير فوق صوت المنبه',
                         value: appState.voiceEnabled,
                         onChanged: appState.setVoiceEnabled,
                       ),
@@ -284,7 +284,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           Expanded(
                             child: OutlinedButton.icon(
                               onPressed: () =>
-                                  Speech.say('وقت الدواء، حبة واحدة'),
+                                  Speech.say('تذكير، الاتصال بأبي'),
                               icon: const Icon(Icons.campaign_outlined, size: 24),
                               label: const Text(
                                 'تجربة النطق',
@@ -380,25 +380,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
 
-                const SectionTitle('المرضى'),
+                const SectionTitle('القوائم'),
                 SoftCard(
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
-                      builder: (_) => const PatientsScreen(),
+                      builder: (_) => const ListsScreen(),
                     ),
                   ),
                   child: Row(
                     children: <Widget>[
                       const Icon(
-                        Icons.people_outline,
+                        Icons.list_alt_rounded,
                         size: 30,
                         color: AppColors.primary,
                       ),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(
-                          'إدارة المرضى (${Fmt.n(appState.patients.length)})',
+                          'إدارة القوائم (${Fmt.n(appState.categories.length)})',
                           style: const TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.w700,

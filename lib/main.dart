@@ -19,7 +19,7 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 /// ولا يترك المستخدم أمام شاشة بيضاء.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MedicineApp());
+  runApp(const DhakkirniApp());
 }
 
 // ------------------------- توجيه التنبيهات -------------------------
@@ -39,24 +39,24 @@ Future<void> handleNotificationResponse(
     return;
   }
 
-  if (appState.currentPatientId != payload.patientId) {
-    await appState.setCurrentPatient(payload.patientId);
+  if (appState.currentCategoryId != payload.categoryId) {
+    await appState.setCurrentCategory(payload.categoryId);
   }
 
   final DateTime scheduled = DateTime.fromMillisecondsSinceEpoch(
     payload.scheduledAt,
   );
 
-  // التنبيه الواحد قد يخصّ عدة أدوية لنفس المريض في نفس اللحظة.
-  final List<DoseOccurrence> group = appState.occurrencesAt(
-    payload.patientId,
+  // التنبيه الواحد قد يخصّ عدة تذكيرات لنفس القائمة في نفس اللحظة.
+  final List<Occurrence> group = appState.occurrencesAt(
+    payload.categoryId,
     scheduled,
   );
   if (group.isEmpty) return;
 
-  if (actionId == NotifAction.taken) {
+  if (actionId == NotifAction.done) {
     await NotificationService.cancel(payload.notificationId);
-    await appState.takeGroup(group);
+    await appState.doneGroup(group);
     return;
   }
   if (actionId == NotifAction.snooze) {
@@ -68,7 +68,7 @@ Future<void> handleNotificationResponse(
   navigatorKey.currentState?.push(
     MaterialPageRoute<void>(
       builder: (_) => AlarmScreen(
-        patientId: payload.patientId,
+        categoryId: payload.categoryId,
         scheduledAt: payload.scheduledAt,
         notificationId: payload.notificationId,
       ),
@@ -80,14 +80,14 @@ Future<void> handleNotificationResponse(
 
 enum _Phase { booting, ready, failed }
 
-class MedicineApp extends StatefulWidget {
-  const MedicineApp({super.key});
+class DhakkirniApp extends StatefulWidget {
+  const DhakkirniApp({super.key});
 
   @override
-  State<MedicineApp> createState() => _MedicineAppState();
+  State<DhakkirniApp> createState() => _DhakkirniAppState();
 }
 
-class _MedicineAppState extends State<MedicineApp> with WidgetsBindingObserver {
+class _DhakkirniAppState extends State<DhakkirniApp> with WidgetsBindingObserver {
   _Phase _phase = _Phase.booting;
   String _error = '';
 
@@ -186,7 +186,7 @@ class _MedicineAppState extends State<MedicineApp> with WidgetsBindingObserver {
       animation: appState,
       builder: (BuildContext context, Widget? _) => MaterialApp(
         navigatorKey: navigatorKey,
-        title: 'دوائي',
+        title: 'ذكرني',
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(),
         locale: const Locale('ar'),
@@ -226,13 +226,13 @@ class _BootScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Icon(
-                Icons.medication_outlined,
+                Icons.edit_note_rounded,
                 size: 72,
                 color: AppColors.primary,
               ),
               SizedBox(height: 22),
               Text(
-                'دوائي',
+                'ذكرني',
                 style: TextStyle(
                   fontSize: 30,
                   fontWeight: FontWeight.w800,

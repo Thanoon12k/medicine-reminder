@@ -1,57 +1,52 @@
 import '../core/format.dart';
 
-/// شكل الدواء.
-enum MedForm { capsule, tablet, syrup, injection, drops }
+/// نوع التذكير — يحدد الأيقونة المرسومة في الواجهة وداخل الجرّة.
+enum ReminderKind {
+  task,
+  call,
+  study,
+  shopping,
+  event,
+  home,
+  work,
+  payment,
+  plant,
+  car,
+}
 
-extension MedFormInfo on MedForm {
+extension ReminderKindInfo on ReminderKind {
   String get label {
     switch (this) {
-      case MedForm.capsule:
-        return 'كبسولة';
-      case MedForm.tablet:
-        return 'حبة (قرص)';
-      case MedForm.syrup:
-        return 'شراب';
-      case MedForm.injection:
-        return 'إبرة';
-      case MedForm.drops:
-        return 'قطرة';
-    }
-  }
-
-  /// وحدة الجرعة الافتراضية.
-  String get unit {
-    switch (this) {
-      case MedForm.capsule:
-        return 'كبسولة';
-      case MedForm.tablet:
-        return 'حبة';
-      case MedForm.syrup:
-        return 'ملعقة';
-      case MedForm.injection:
-        return 'إبرة';
-      case MedForm.drops:
-        return 'نقطة';
-    }
-  }
-
-  /// اسم مخزون الدواء (الكمية المتبقية).
-  String get stockUnit {
-    switch (this) {
-      case MedForm.syrup:
-        return 'ملعقة';
-      default:
-        return unit;
+      case ReminderKind.task:
+        return 'مهمة';
+      case ReminderKind.call:
+        return 'اتصال';
+      case ReminderKind.study:
+        return 'قراءة ودراسة';
+      case ReminderKind.shopping:
+        return 'تسوّق';
+      case ReminderKind.event:
+        return 'مناسبة';
+      case ReminderKind.home:
+        return 'البيت';
+      case ReminderKind.work:
+        return 'العمل';
+      case ReminderKind.payment:
+        return 'دفع فاتورة';
+      case ReminderKind.plant:
+        return 'سقي النباتات';
+      case ReminderKind.car:
+        return 'السيارة';
     }
   }
 }
 
-MedForm formFromIndex(int i) =>
-    MedForm.values[i.clamp(0, MedForm.values.length - 1)];
+ReminderKind kindFromIndex(int i) =>
+    ReminderKind.values[i.clamp(0, ReminderKind.values.length - 1)];
 
-/// المريض.
-class Patient {
-  Patient({
+/// قائمة تذكيرات (مثلاً: البيت، العمل، الدراسة).
+class ReminderCategory {
+  ReminderCategory({
     this.id,
     required this.name,
     this.colorIndex = 0,
@@ -65,14 +60,18 @@ class Patient {
   final String note;
   final int createdAt;
 
-  Patient copyWith({int? id, String? name, int? colorIndex, String? note}) =>
-      Patient(
-        id: id ?? this.id,
-        name: name ?? this.name,
-        colorIndex: colorIndex ?? this.colorIndex,
-        note: note ?? this.note,
-        createdAt: createdAt,
-      );
+  ReminderCategory copyWith({
+    int? id,
+    String? name,
+    int? colorIndex,
+    String? note,
+  }) => ReminderCategory(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    colorIndex: colorIndex ?? this.colorIndex,
+    note: note ?? this.note,
+    createdAt: createdAt,
+  );
 
   Map<String, Object?> toMap() => <String, Object?>{
     if (id != null) 'id': id,
@@ -82,7 +81,7 @@ class Patient {
     'created_at': createdAt,
   };
 
-  static Patient fromMap(Map<String, Object?> m) => Patient(
+  static ReminderCategory fromMap(Map<String, Object?> m) => ReminderCategory(
     id: m['id'] as int?,
     name: (m['name'] as String?) ?? '',
     colorIndex: (m['color_index'] as int?) ?? 0,
@@ -91,18 +90,16 @@ class Patient {
   );
 }
 
-/// الدواء وجدول أخذه.
-class Medicine {
-  Medicine({
+/// التذكير وجدول تكراره.
+class Reminder {
+  Reminder({
     this.id,
-    required this.patientId,
+    required this.categoryId,
     required this.name,
-    this.form = MedForm.tablet,
+    this.kind = ReminderKind.task,
     this.colorIndex = 0,
-    this.dose = 1,
-    this.unit = 'حبة',
-    this.totalUnits = 0,
-    this.remainingUnits = 0,
+    this.goalCount = 0,
+    this.remainingCount = 0,
     String? startDate,
     this.durationDays = 0,
     this.times = const <int>[480],
@@ -115,30 +112,24 @@ class Medicine {
        createdAt = createdAt ?? DateTime.now().millisecondsSinceEpoch;
 
   final int? id;
-  final int patientId;
+  final int categoryId;
   final String name;
-  final MedForm form;
+  final ReminderKind kind;
   final int colorIndex;
 
-  /// كمية الجرعة الواحدة (مثلاً حبتان = 2).
-  final double dose;
+  /// الهدف: كم مرة تريد إنجاز هذا التذكير (صفر = بدون هدف).
+  final int goalCount;
 
-  /// وحدة الجرعة (حبة، ملعقة، نقطة ...).
-  final String unit;
-
-  /// إجمالي الكمية في الكورس العلاجي (لعرض الشريط).
-  final int totalUnits;
-
-  /// المتبقي حالياً.
-  final double remainingUnits;
+  /// عدد المرات المتبقية حتى يكتمل الهدف.
+  final int remainingCount;
 
   /// تاريخ البدء بصيغة yyyy-MM-dd.
   final String startDate;
 
-  /// مدة الكورس بالأيام، صفر = مستمر بدون نهاية.
+  /// مدة التذكير بالأيام، صفر = مستمر بدون نهاية.
   final int durationDays;
 
-  /// أوقات الأخذ بالدقائق من منتصف الليل.
+  /// أوقات التذكير بالدقائق من منتصف الليل.
   final List<int> times;
 
   /// أيام الأسبوع المفعّلة (بت لكل يوم، الاثنين = 1).
@@ -157,24 +148,24 @@ class Medicine {
       ? start.add(Duration(days: durationDays - 1))
       : null;
 
-  bool get finished => durationDays > 0 && DateTime.now().isAfter(
-    endDate!.add(const Duration(days: 1)),
-  );
+  bool get finished =>
+      durationDays > 0 &&
+      DateTime.now().isAfter(endDate!.add(const Duration(days: 1)));
 
-  int get takenUnits {
-    final int t = (totalUnits - remainingUnits).round();
+  /// هل للتذكير هدف عددي؟
+  bool get hasGoal => goalCount > 0;
+
+  /// هل اكتمل الهدف؟
+  bool get goalReached => hasGoal && remainingCount <= 0;
+
+  /// عدد المرات المنجزة من الهدف.
+  int get completedCount {
+    final int t = goalCount - remainingCount;
     return t < 0 ? 0 : t;
   }
 
-  /// عدد الجرعات في اليوم الواحد.
-  int get dosesPerDay => times.length;
-
-  /// كم يوماً تكفي الكمية المتبقية.
-  int get daysLeftByStock {
-    final double perDay = dose * times.length;
-    if (perDay <= 0) return 0;
-    return (remainingUnits / perDay).floor();
-  }
+  /// عدد مرات التذكير في اليوم الواحد.
+  int get timesPerDay => times.length;
 
   bool activeOnDay(DateTime day) {
     if (!active) return false;
@@ -189,16 +180,14 @@ class Medicine {
     return (weekdaysMask & bit) != 0;
   }
 
-  Medicine copyWith({
+  Reminder copyWith({
     int? id,
-    int? patientId,
+    int? categoryId,
     String? name,
-    MedForm? form,
+    ReminderKind? kind,
     int? colorIndex,
-    double? dose,
-    String? unit,
-    int? totalUnits,
-    double? remainingUnits,
+    int? goalCount,
+    int? remainingCount,
     String? startDate,
     int? durationDays,
     List<int>? times,
@@ -206,16 +195,14 @@ class Medicine {
     bool? alarmMode,
     String? notes,
     bool? active,
-  }) => Medicine(
+  }) => Reminder(
     id: id ?? this.id,
-    patientId: patientId ?? this.patientId,
+    categoryId: categoryId ?? this.categoryId,
     name: name ?? this.name,
-    form: form ?? this.form,
+    kind: kind ?? this.kind,
     colorIndex: colorIndex ?? this.colorIndex,
-    dose: dose ?? this.dose,
-    unit: unit ?? this.unit,
-    totalUnits: totalUnits ?? this.totalUnits,
-    remainingUnits: remainingUnits ?? this.remainingUnits,
+    goalCount: goalCount ?? this.goalCount,
+    remainingCount: remainingCount ?? this.remainingCount,
     startDate: startDate ?? this.startDate,
     durationDays: durationDays ?? this.durationDays,
     times: times ?? this.times,
@@ -228,14 +215,12 @@ class Medicine {
 
   Map<String, Object?> toMap() => <String, Object?>{
     if (id != null) 'id': id,
-    'patient_id': patientId,
+    'category_id': categoryId,
     'name': name,
-    'form': form.index,
+    'kind': kind.index,
     'color_index': colorIndex,
-    'dose': dose,
-    'unit': unit,
-    'total_units': totalUnits,
-    'remaining_units': remainingUnits,
+    'goal_count': goalCount,
+    'remaining_count': remainingCount,
     'start_date': startDate,
     'duration_days': durationDays,
     'times': times.join(','),
@@ -246,7 +231,7 @@ class Medicine {
     'created_at': createdAt,
   };
 
-  static Medicine fromMap(Map<String, Object?> m) {
+  static Reminder fromMap(Map<String, Object?> m) {
     final String rawTimes = (m['times'] as String?) ?? '';
     final List<int> times = rawTimes
         .split(',')
@@ -254,16 +239,14 @@ class Medicine {
         .map((String e) => int.tryParse(e.trim()) ?? 0)
         .toList();
     times.sort();
-    return Medicine(
+    return Reminder(
       id: m['id'] as int?,
-      patientId: (m['patient_id'] as int?) ?? 0,
+      categoryId: (m['category_id'] as int?) ?? 0,
       name: (m['name'] as String?) ?? '',
-      form: formFromIndex((m['form'] as int?) ?? 1),
+      kind: kindFromIndex((m['kind'] as int?) ?? 0),
       colorIndex: (m['color_index'] as int?) ?? 0,
-      dose: ((m['dose'] as num?) ?? 1).toDouble(),
-      unit: (m['unit'] as String?) ?? 'حبة',
-      totalUnits: (m['total_units'] as int?) ?? 0,
-      remainingUnits: ((m['remaining_units'] as num?) ?? 0).toDouble(),
+      goalCount: (m['goal_count'] as int?) ?? 0,
+      remainingCount: ((m['remaining_count'] as num?) ?? 0).round(),
       startDate: (m['start_date'] as String?) ?? Fmt.storeDate(DateTime.now()),
       durationDays: (m['duration_days'] as int?) ?? 0,
       times: times.isEmpty ? <int>[480] : times,
@@ -276,79 +259,76 @@ class Medicine {
   }
 }
 
-/// حالة الجرعة المسجّلة.
-class DoseStatus {
-  static const int taken = 0;
+/// حالة التذكير المسجّلة.
+class DoneStatus {
+  static const int done = 0;
   static const int skipped = 1;
 }
 
-/// سجل جرعة (مأخوذة أو متجاوَزة).
-class DoseLog {
-  DoseLog({
+/// سجل إنجاز (تم أو تُخطّي).
+class DoneLog {
+  DoneLog({
     this.id,
-    required this.medicineId,
-    required this.patientId,
+    required this.reminderId,
+    required this.categoryId,
     required this.scheduledAt,
-    required this.takenAt,
+    required this.doneAt,
     required this.status,
-    required this.amount,
-    required this.form,
+    required this.kind,
     required this.colorIndex,
-    required this.medName,
+    required this.title,
   });
 
   final int? id;
-  final int medicineId;
-  final int patientId;
+  final int reminderId;
+  final int categoryId;
   final int scheduledAt;
-  final int takenAt;
+  final int doneAt;
   final int status;
-  final double amount;
-  final MedForm form;
+  final ReminderKind kind;
   final int colorIndex;
-  final String medName;
+  final String title;
 
-  DateTime get scheduledTime => DateTime.fromMillisecondsSinceEpoch(scheduledAt);
-  DateTime get takenTime => DateTime.fromMillisecondsSinceEpoch(takenAt);
-  bool get isTaken => status == DoseStatus.taken;
+  DateTime get scheduledTime =>
+      DateTime.fromMillisecondsSinceEpoch(scheduledAt);
+  DateTime get doneTime => DateTime.fromMillisecondsSinceEpoch(doneAt);
+  bool get isDone => status == DoneStatus.done;
 
   Map<String, Object?> toMap() => <String, Object?>{
     if (id != null) 'id': id,
-    'medicine_id': medicineId,
-    'patient_id': patientId,
+    'reminder_id': reminderId,
+    'category_id': categoryId,
     'scheduled_at': scheduledAt,
-    'taken_at': takenAt,
+    'done_at': doneAt,
     'status': status,
-    'amount': amount,
-    'form': form.index,
+    'kind': kind.index,
     'color_index': colorIndex,
-    'med_name': medName,
+    'title': title,
   };
 
-  static DoseLog fromMap(Map<String, Object?> m) => DoseLog(
+  static DoneLog fromMap(Map<String, Object?> m) => DoneLog(
     id: m['id'] as int?,
-    medicineId: (m['medicine_id'] as int?) ?? 0,
-    patientId: (m['patient_id'] as int?) ?? 0,
+    reminderId: (m['reminder_id'] as int?) ?? 0,
+    categoryId: (m['category_id'] as int?) ?? 0,
     scheduledAt: (m['scheduled_at'] as int?) ?? 0,
-    takenAt: (m['taken_at'] as int?) ?? 0,
+    doneAt: (m['done_at'] as int?) ?? 0,
     status: (m['status'] as int?) ?? 0,
-    amount: ((m['amount'] as num?) ?? 1).toDouble(),
-    form: formFromIndex((m['form'] as int?) ?? 1),
+    kind: kindFromIndex((m['kind'] as int?) ?? 0),
     colorIndex: (m['color_index'] as int?) ?? 0,
-    medName: (m['med_name'] as String?) ?? '',
+    title: (m['title'] as String?) ?? '',
   );
 }
 
-/// موعد جرعة محسوب (غير مخزَّن).
-class DoseOccurrence {
-  DoseOccurrence({required this.medicine, required this.time, this.log});
+/// موعد تذكير محسوب (غير مخزَّن).
+class Occurrence {
+  Occurrence({required this.reminder, required this.time, this.log});
 
-  final Medicine medicine;
+  final Reminder reminder;
   final DateTime time;
-  final DoseLog? log;
+  final DoneLog? log;
 
-  bool get isTaken => log != null && log!.status == DoseStatus.taken;
-  bool get isSkipped => log != null && log!.status == DoseStatus.skipped;
+  bool get isDone => log != null && log!.status == DoneStatus.done;
+  bool get isSkipped => log != null && log!.status == DoneStatus.skipped;
   bool get isPending => log == null;
 
   bool get isLate =>
@@ -357,60 +337,60 @@ class DoseOccurrence {
   int get key => time.millisecondsSinceEpoch;
 }
 
-/// مجموعة أدوية لنفس المريض في نفس اللحظة — تنبيه واحد لها كلها.
+/// مجموعة تذكيرات لنفس القائمة في نفس اللحظة — تنبيه واحد لها كلها.
 ///
-/// بدون التجميع كان كل دواء يُطلق منبهاً منفصلاً، فتتزاحم أربع شاشات
-/// وأربعة أصوات، ويضيع تسجيل بقية الجرعات عند الاستجابة لواحد منها.
-class DoseGroup {
-  DoseGroup({
-    required this.patientId,
+/// بدون التجميع كان كل تذكير يُطلق منبهاً منفصلاً، فتتزاحم عدة شاشات
+/// وأصوات، ويضيع تسجيل بقية التذكيرات عند الاستجابة لواحد منها.
+class ReminderGroup {
+  ReminderGroup({
+    required this.categoryId,
     required this.time,
-    required this.medicines,
+    required this.reminders,
   });
 
-  final int patientId;
+  final int categoryId;
   final DateTime time;
-  final List<Medicine> medicines;
+  final List<Reminder> reminders;
 
-  /// يكفي أن يكون دواء واحد منبهاً قوياً ليصير التنبيه قوياً.
-  bool get alarmMode => medicines.any((Medicine m) => m.alarmMode);
+  /// يكفي أن يكون تذكير واحد منبهاً قوياً ليصير التنبيه قوياً.
+  bool get alarmMode => reminders.any((Reminder m) => m.alarmMode);
 
   int get scheduledAt => time.millisecondsSinceEpoch;
 
-  String get key => '${patientId}_$scheduledAt';
+  String get key => '${categoryId}_$scheduledAt';
 
-  /// أسماء الأدوية مفصولة بفواصل — تُستعمل في نص الإشعار والنطق.
-  String get names => medicines.map((Medicine m) => m.name).join('، ');
+  /// عناوين التذكيرات مفصولة بفواصل — تُستعمل في نص الإشعار والنطق.
+  String get names => reminders.map((Reminder m) => m.name).join('، ');
 }
 
 /// تأجيل مسجَّل (يُعاد جدولته بعد إعادة تشغيل الهاتف).
 class Snooze {
   Snooze({
     this.id,
-    required this.medicineId,
-    required this.patientId,
+    required this.reminderId,
+    required this.categoryId,
     required this.scheduledAt,
     required this.fireAt,
   });
 
   final int? id;
-  final int medicineId;
-  final int patientId;
+  final int reminderId;
+  final int categoryId;
   final int scheduledAt;
   final int fireAt;
 
   Map<String, Object?> toMap() => <String, Object?>{
     if (id != null) 'id': id,
-    'medicine_id': medicineId,
-    'patient_id': patientId,
+    'reminder_id': reminderId,
+    'category_id': categoryId,
     'scheduled_at': scheduledAt,
     'fire_at': fireAt,
   };
 
   static Snooze fromMap(Map<String, Object?> m) => Snooze(
     id: m['id'] as int?,
-    medicineId: (m['medicine_id'] as int?) ?? 0,
-    patientId: (m['patient_id'] as int?) ?? 0,
+    reminderId: (m['reminder_id'] as int?) ?? 0,
+    categoryId: (m['category_id'] as int?) ?? 0,
     scheduledAt: (m['scheduled_at'] as int?) ?? 0,
     fireAt: (m['fire_at'] as int?) ?? 0,
   );

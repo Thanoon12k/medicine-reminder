@@ -104,7 +104,4 @@ class Fmt {
       int.tryParse(p[2]) ?? 1,
     );
   }
-
-  /// صيغة مبسطة للعدد مع الوحدة: «٣ حبة» ← «٣ حبة» (واضحة لكبار السن).
-  static String countUnit(num count, String unit) => '${n(count)} $unit';
 }

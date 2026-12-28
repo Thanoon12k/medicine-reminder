@@ -9,11 +9,11 @@ import '../data/app_state.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
 import '../widgets/jar.dart';
-import '../widgets/pill_art.dart';
+import '../widgets/token_art.dart';
 import 'jar_screen.dart';
-import 'medicine_detail_screen.dart';
-import 'medicine_form_screen.dart';
-import 'patients_screen.dart';
+import 'reminder_detail_screen.dart';
+import 'reminder_form_screen.dart';
+import 'lists_screen.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -46,13 +46,13 @@ class _HomeScreenState extends State<HomeScreen> {
     return AnimatedBuilder(
       animation: appState,
       builder: (BuildContext context, Widget? _) {
-        final Patient? patient = appState.currentPatient;
-        if (patient == null) {
-          return const PatientsScreen(firstRun: true);
+        final ReminderCategory? category = appState.currentCategory;
+        if (category == null) {
+          return const ListsScreen(firstRun: true);
         }
-        final List<DoseOccurrence> today = appState.todayOccurrences;
-        final List<DoseLog> taken = appState.takenLogs();
-        final List<Medicine> meds = appState.currentMedicines;
+        final List<Occurrence> today = appState.todayOccurrences;
+        final List<DoneLog> taken = appState.doneLogs();
+        final List<Reminder> items = appState.currentReminders;
 
         return AppBackground(
           child: Scaffold(
@@ -68,11 +68,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              title: _PatientChip(patient: patient),
+              title: _CategoryChip(category: category),
               actions: <Widget>[
                 IconButton(
                   icon: const Icon(Icons.calendar_month_outlined),
-                  tooltip: 'العلبة والسجل',
+                  tooltip: 'جرّة الإنجاز والسجل',
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(builder: (_) => const JarScreen()),
@@ -86,12 +86,12 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
-                  builder: (_) => MedicineFormScreen(patientId: patient.id!),
+                  builder: (_) => ReminderFormScreen(categoryId: category.id!),
                 ),
               ),
               icon: const Icon(Icons.add, size: 30),
               label: const Text(
-                'إضافة دواء',
+                'إضافة تذكير',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
               ),
             ),
@@ -100,12 +100,12 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
                 children: <Widget>[
-                  _NextDoseBanner(occurrences: today),
+                  _NextBanner(occurrences: today),
                   const SizedBox(height: 16),
                   _JarCard(taken: taken),
                   const SizedBox(height: 22),
                   SectionTitle(
-                    'أدوية اليوم',
+                    'تذكيرات اليوم',
                     action: Text(
                       Fmt.relativeDay(DateTime.now()),
                       style: const TextStyle(
@@ -115,14 +115,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ),
-                  if (meds.isEmpty)
-                    const _EmptyMedicines()
+                  if (items.isEmpty)
+                    const _EmptyReminders()
                   else if (today.isEmpty)
                     const SoftCard(
                       child: Padding(
                         padding: EdgeInsets.symmetric(vertical: 14),
                         child: Text(
-                          'لا توجد جرعات مجدولة اليوم.',
+                          'لا توجد تذكيرات مجدولة اليوم.',
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 19, color: AppColors.muted),
                         ),
@@ -130,18 +130,18 @@ class _HomeScreenState extends State<HomeScreen> {
                     )
                   else
                     ...today.map(
-                      (DoseOccurrence o) => Padding(
+                      (Occurrence o) => Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: DoseCard(occurrence: o),
+                        child: OccurrenceCard(occurrence: o),
                       ),
                     ),
-                  if (meds.isNotEmpty) ...<Widget>[
+                  if (items.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 14),
-                    SectionTitle('كل الأدوية (${Fmt.n(meds.length)})'),
-                    ...meds.map(
-                      (Medicine m) => Padding(
+                    SectionTitle('كل التذكيرات (${Fmt.n(items.length)})'),
+                    ...items.map(
+                      (Reminder m) => Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: _MedicineRow(medicine: m),
+                        child: _ReminderRow(reminder: m),
                       ),
                     ),
                   ],
@@ -155,9 +155,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _PatientChip extends StatelessWidget {
-  const _PatientChip({required this.patient});
-  final Patient patient;
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip({required this.category});
+  final ReminderCategory category;
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +165,7 @@ class _PatientChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(30),
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute<void>(builder: (_) => const PatientsScreen()),
+        MaterialPageRoute<void>(builder: (_) => const ListsScreen()),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -174,9 +174,9 @@ class _PatientChip extends StatelessWidget {
           children: <Widget>[
             CircleAvatar(
               radius: 18,
-              backgroundColor: patientColorAt(patient.colorIndex),
+              backgroundColor: categoryColorAt(category.colorIndex),
               child: Text(
-                patient.name.isEmpty ? '؟' : patient.name.substring(0, 1),
+                category.name.isEmpty ? '؟' : category.name.substring(0, 1),
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w800,
@@ -187,7 +187,7 @@ class _PatientChip extends StatelessWidget {
             const SizedBox(width: 10),
             Flexible(
               child: Text(
-                patient.name,
+                category.name,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 22,
@@ -203,18 +203,18 @@ class _PatientChip extends StatelessWidget {
   }
 }
 
-class _NextDoseBanner extends StatelessWidget {
-  const _NextDoseBanner({required this.occurrences});
-  final List<DoseOccurrence> occurrences;
+class _NextBanner extends StatelessWidget {
+  const _NextBanner({required this.occurrences});
+  final List<Occurrence> occurrences;
 
   @override
   Widget build(BuildContext context) {
     final DateTime now = DateTime.now();
-    final List<DoseOccurrence> late_ = occurrences
-        .where((DoseOccurrence o) => o.isLate)
+    final List<Occurrence> late_ = occurrences
+        .where((Occurrence o) => o.isLate)
         .toList();
-    DoseOccurrence? next;
-    for (final DoseOccurrence o in occurrences) {
+    Occurrence? next;
+    for (final Occurrence o in occurrences) {
       if (o.isPending && o.time.isAfter(now)) {
         next = o;
         break;
@@ -222,7 +222,7 @@ class _NextDoseBanner extends StatelessWidget {
     }
 
     if (late_.isNotEmpty) {
-      final DoseOccurrence o = late_.first;
+      final Occurrence o = late_.first;
       return SoftCard(
         color: AppColors.redSoft,
         borderColor: AppColors.red.withValues(alpha: 0.35),
@@ -236,8 +236,8 @@ class _NextDoseBanner extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     late_.length == 1
-                        ? 'فات موعد دواء'
-                        : 'فات موعد ${Fmt.n(late_.length)} أدوية',
+                        ? 'فات موعد تذكير'
+                        : 'فات موعد ${Fmt.n(late_.length)} تذكيرات',
                     style: const TextStyle(
                       fontSize: 21,
                       fontWeight: FontWeight.w800,
@@ -246,7 +246,7 @@ class _NextDoseBanner extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${o.medicine.name} — ${Fmt.timeOf(o.time)}',
+                    '${o.reminder.name} — ${Fmt.timeOf(o.time)}',
                     style: const TextStyle(fontSize: 17, color: AppColors.ink),
                   ),
                 ],
@@ -260,7 +260,7 @@ class _NextDoseBanner extends StatelessWidget {
     if (next == null) {
       final bool allDone =
           occurrences.isNotEmpty &&
-          occurrences.every((DoseOccurrence o) => !o.isPending);
+          occurrences.every((Occurrence o) => !o.isPending);
       return SoftCard(
         color: allDone ? AppColors.greenSoft : Colors.white,
         borderColor: allDone
@@ -277,8 +277,8 @@ class _NextDoseBanner extends StatelessWidget {
             Expanded(
               child: Text(
                 allDone
-                    ? 'أحسنت! أكملت كل جرعات اليوم'
-                    : 'لا توجد جرعات قادمة اليوم',
+                    ? 'أحسنت! أنجزت كل تذكيرات اليوم'
+                    : 'لا توجد تذكيرات قادمة اليوم',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
@@ -301,9 +301,9 @@ class _NextDoseBanner extends StatelessWidget {
     return SoftCard(
       child: Row(
         children: <Widget>[
-          PillIcon(
-            form: next.medicine.form,
-            colorIndex: next.medicine.colorIndex,
+          KindIcon(
+            kind: next.reminder.kind,
+            colorIndex: next.reminder.colorIndex,
             size: 54,
           ),
           const SizedBox(width: 14),
@@ -312,12 +312,12 @@ class _NextDoseBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 const Text(
-                  'الجرعة القادمة',
+                  'التذكير القادم',
                   style: TextStyle(fontSize: 16, color: AppColors.muted),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${next.medicine.name} — ${Fmt.timeOf(next.time)}',
+                  '${next.reminder.name} — ${Fmt.timeOf(next.time)}',
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
@@ -343,15 +343,15 @@ class _NextDoseBanner extends StatelessWidget {
 
 class _JarCard extends StatelessWidget {
   const _JarCard({required this.taken});
-  final List<DoseLog> taken;
+  final List<DoneLog> taken;
 
   @override
   Widget build(BuildContext context) {
     final DateTime now = DateTime.now();
     final int thisMonth = taken
         .where(
-          (DoseLog l) =>
-              l.takenTime.year == now.year && l.takenTime.month == now.month,
+          (DoneLog l) =>
+              l.doneTime.year == now.year && l.doneTime.month == now.month,
         )
         .length;
 
@@ -366,8 +366,8 @@ class _JarCard extends StatelessWidget {
           SizedBox(
             height: 260,
             child: JarView(
-              pills: taken
-                  .map((DoseLog l) => JarPill(l.form, l.colorIndex))
+              tokens: taken
+                  .map((DoneLog l) => JarToken(l.kind, l.colorIndex))
                   .toList(),
               dropSignal: appState.lastDropKey,
             ),
@@ -376,7 +376,7 @@ class _JarCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: <Widget>[
-              _JarStat(value: Fmt.n(taken.length), label: 'كل الحبوب'),
+              _JarStat(value: Fmt.n(taken.length), label: 'كل الإنجازات'),
               Container(width: 1.5, height: 34, color: AppColors.line),
               _JarStat(value: Fmt.n(thisMonth), label: 'هذا الشهر'),
               Container(width: 1.5, height: 34, color: AppColors.line),
@@ -418,16 +418,16 @@ class _JarStat extends StatelessWidget {
   }
 }
 
-/// بطاقة جرعة واحدة مع زر «أخذت الدواء».
-class DoseCard extends StatelessWidget {
-  const DoseCard({super.key, required this.occurrence});
+/// بطاقة موعد واحد مع زر «تم».
+class OccurrenceCard extends StatelessWidget {
+  const OccurrenceCard({super.key, required this.occurrence});
 
-  final DoseOccurrence occurrence;
+  final Occurrence occurrence;
 
   @override
   Widget build(BuildContext context) {
-    final Medicine m = occurrence.medicine;
-    final bool taken = occurrence.isTaken;
+    final Reminder m = occurrence.reminder;
+    final bool taken = occurrence.isDone;
     final bool skipped = occurrence.isSkipped;
     final bool late_ = occurrence.isLate;
 
@@ -441,7 +441,7 @@ class DoseCard extends StatelessWidget {
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute<void>(
-          builder: (_) => MedicineDetailScreen(medicineId: m.id!),
+          builder: (_) => ReminderDetailScreen(reminderId: m.id!),
         ),
       ),
       child: Column(
@@ -450,8 +450,8 @@ class DoseCard extends StatelessWidget {
             children: <Widget>[
               Opacity(
                 opacity: taken || skipped ? 0.45 : 1,
-                child: PillIcon(
-                  form: m.form,
+                child: KindIcon(
+                  kind: m.kind,
                   colorIndex: m.colorIndex,
                   size: 56,
                 ),
@@ -471,7 +471,7 @@ class DoseCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${Fmt.countUnit(m.dose, m.unit)} • ${Fmt.timeOf(occurrence.time)}',
+                      '${m.kind.label} • ${Fmt.timeOf(occurrence.time)}',
                       style: const TextStyle(
                         fontSize: 17,
                         color: AppColors.muted,
@@ -497,16 +497,16 @@ class DoseCard extends StatelessWidget {
                 Expanded(
                   flex: 3,
                   child: BigButton(
-                    label: 'أخذت الدواء',
+                    label: 'تم',
                     icon: Icons.check_rounded,
                     height: 60,
                     color: AppColors.green,
                     onPressed: () async {
-                      await appState.takeDose(m, occurrence.time);
+                      await appState.markDone(m, occurrence.time);
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('نزلت حبة ${m.name} إلى العلبة'),
+                            content: Text('أحسنت! نزلت شارة «${m.name}» إلى الجرّة'),
                             duration: const Duration(seconds: 2),
                           ),
                         );
@@ -523,7 +523,7 @@ class DoseCard extends StatelessWidget {
                       padding: EdgeInsets.zero,
                       minimumSize: const Size(64, 60),
                     ),
-                    onPressed: () => appState.skipDose(m, occurrence.time),
+                    onPressed: () => appState.skipOne(m, occurrence.time),
                     child: const Icon(Icons.close, size: 28),
                   ),
                 ),
@@ -534,7 +534,7 @@ class DoseCard extends StatelessWidget {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
-                onPressed: () => appState.undoDose(m, occurrence.time),
+                onPressed: () => appState.undoOne(m, occurrence.time),
                 icon: const Icon(Icons.undo, size: 22),
                 label: const Text('تراجع'),
               ),
@@ -546,27 +546,26 @@ class DoseCard extends StatelessWidget {
   }
 }
 
-class _MedicineRow extends StatelessWidget {
-  const _MedicineRow({required this.medicine});
-  final Medicine medicine;
+class _ReminderRow extends StatelessWidget {
+  const _ReminderRow({required this.reminder});
+  final Reminder reminder;
 
   @override
   Widget build(BuildContext context) {
-    final bool lowStock =
-        medicine.totalUnits > 0 && medicine.daysLeftByStock <= 3;
+    final bool goalReached = reminder.goalReached;
     return SoftCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute<void>(
-          builder: (_) => MedicineDetailScreen(medicineId: medicine.id!),
+          builder: (_) => ReminderDetailScreen(reminderId: reminder.id!),
         ),
       ),
       child: Row(
         children: <Widget>[
-          PillIcon(
-            form: medicine.form,
-            colorIndex: medicine.colorIndex,
+          KindIcon(
+            kind: reminder.kind,
+            colorIndex: reminder.colorIndex,
             size: 44,
           ),
           const SizedBox(width: 12),
@@ -575,32 +574,32 @@ class _MedicineRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  medicine.name,
+                  reminder.name,
                   style: const TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 Text(
-                  medicine.times.map((int t) => Fmt.time(t)).join('  •  '),
+                  reminder.times.map((int t) => Fmt.time(t)).join('  •  '),
                   style: const TextStyle(fontSize: 15, color: AppColors.muted),
                 ),
               ],
             ),
           ),
-          if (medicine.totalUnits > 0)
+          if (reminder.goalCount > 0)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: lowStock ? AppColors.redSoft : const Color(0xFFEFF2FD),
+                color: goalReached ? AppColors.greenSoft : const Color(0xFFEFF2FD),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Text(
-                Fmt.n(medicine.remainingUnits.round()),
+                '${Fmt.n(reminder.completedCount)}/${Fmt.n(reminder.goalCount)}',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: lowStock ? AppColors.red : AppColors.primary,
+                  color: goalReached ? AppColors.green : AppColors.primary,
                 ),
               ),
             ),
@@ -611,8 +610,8 @@ class _MedicineRow extends StatelessWidget {
   }
 }
 
-class _EmptyMedicines extends StatelessWidget {
-  const _EmptyMedicines();
+class _EmptyReminders extends StatelessWidget {
+  const _EmptyReminders();
 
   @override
   Widget build(BuildContext context) {
@@ -621,18 +620,18 @@ class _EmptyMedicines extends StatelessWidget {
       child: Column(
         children: <Widget>[
           const Icon(
-            Icons.medication_liquid_outlined,
+            Icons.edit_note_rounded,
             size: 60,
             color: AppColors.primary,
           ),
           const SizedBox(height: 14),
           const Text(
-            'لم تُضف أي دواء بعد',
+            'لم تُضف أي تذكير بعد',
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
           const Text(
-            'اضغط «إضافة دواء» في الأسفل لتسجيل أول دواء وأوقاته.',
+            'اضغط «إضافة تذكير» في الأسفل لتسجيل أول تذكير وأوقاته.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 17, color: AppColors.muted),
           ),

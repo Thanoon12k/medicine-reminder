@@ -18,33 +18,33 @@ class AppColors {
   static const Color card = Colors.white;
 }
 
-/// ألوان الأدوية: لكل دواء لونان (أعلى/أسفل الكبسولة).
-class PillColors {
-  const PillColors(this.name, this.top, this.bottom);
+/// ألوان شارات التذكير: لكل تذكير لونان للتدرّج.
+class TokenColors {
+  const TokenColors(this.name, this.top, this.bottom);
   final String name;
   final Color top;
   final Color bottom;
 }
 
-const List<PillColors> kPillColors = <PillColors>[
-  PillColors('أحمر', Color(0xFFFF5A5F), Color(0xFFFFC24B)),
-  PillColors('أزرق', Color(0xFF4A9BFF), Color(0xFF9AD0FF)),
-  PillColors('أخضر', Color(0xFF29C17E), Color(0xFFB8F0D2)),
-  PillColors('بنفسجي', Color(0xFF8B5CF6), Color(0xFFD6C4FF)),
-  PillColors('وردي', Color(0xFFFF6FA5), Color(0xFFFFC7DC)),
-  PillColors('برتقالي', Color(0xFFFF8A3D), Color(0xFFFFD3A8)),
-  PillColors('سماوي', Color(0xFF22C4D6), Color(0xFFBDF0F6)),
-  PillColors('أصفر', Color(0xFFF5C518), Color(0xFFFFF0B8)),
-  PillColors('نيلي', Color(0xFF3F51B5), Color(0xFFB9C1F2)),
-  PillColors('عنابي', Color(0xFFC2255C), Color(0xFFF7C2D6)),
-  PillColors('زيتوني', Color(0xFF7CB342), Color(0xFFDCEFC4)),
-  PillColors('رمادي', Color(0xFF8D97B0), Color(0xFFDDE2EE)),
+const List<TokenColors> kTokenColors = <TokenColors>[
+  TokenColors('أحمر', Color(0xFFFF5A5F), Color(0xFFFFC24B)),
+  TokenColors('أزرق', Color(0xFF4A9BFF), Color(0xFF9AD0FF)),
+  TokenColors('أخضر', Color(0xFF29C17E), Color(0xFFB8F0D2)),
+  TokenColors('بنفسجي', Color(0xFF8B5CF6), Color(0xFFD6C4FF)),
+  TokenColors('وردي', Color(0xFFFF6FA5), Color(0xFFFFC7DC)),
+  TokenColors('برتقالي', Color(0xFFFF8A3D), Color(0xFFFFD3A8)),
+  TokenColors('سماوي', Color(0xFF22C4D6), Color(0xFFBDF0F6)),
+  TokenColors('أصفر', Color(0xFFF5C518), Color(0xFFFFF0B8)),
+  TokenColors('نيلي', Color(0xFF3F51B5), Color(0xFFB9C1F2)),
+  TokenColors('عنابي', Color(0xFFC2255C), Color(0xFFF7C2D6)),
+  TokenColors('زيتوني', Color(0xFF7CB342), Color(0xFFDCEFC4)),
+  TokenColors('رمادي', Color(0xFF8D97B0), Color(0xFFDDE2EE)),
 ];
 
-PillColors pillColorAt(int index) => kPillColors[index % kPillColors.length];
+TokenColors tokenColorAt(int index) => kTokenColors[index % kTokenColors.length];
 
-/// ألوان بطاقات المرضى.
-const List<Color> kPatientColors = <Color>[
+/// ألوان القوائم.
+const List<Color> kCategoryColors = <Color>[
   Color(0xFF5468FF),
   Color(0xFF12A150),
   Color(0xFFE8890C),
@@ -53,4 +53,4 @@ const List<Color> kPatientColors = <Color>[
   Color(0xFF22A7B8),
 ];
 
-Color patientColorAt(int index) => kPatientColors[index % kPatientColors.length];
+Color categoryColorAt(int index) => kCategoryColors[index % kCategoryColors.length];

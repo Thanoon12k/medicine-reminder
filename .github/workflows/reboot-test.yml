@@ -1,4 +1,4 @@
-name: Dawai Android reboot test
+name: Dhakkirni Android reboot test
 on:
   workflow_dispatch:
   push:

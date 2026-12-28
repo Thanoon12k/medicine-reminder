@@ -7,7 +7,7 @@ import '../data/app_state.dart';
 import '../models/models.dart';
 import '../widgets/common.dart';
 import '../widgets/jar.dart';
-import '../widgets/pill_art.dart';
+import '../widgets/token_art.dart';
 
 class JarScreen extends StatefulWidget {
   const JarScreen({super.key});
@@ -17,7 +17,7 @@ class JarScreen extends StatefulWidget {
 }
 
 class _JarScreenState extends State<JarScreen> {
-  /// null = عرض كل الحبوب.
+  /// null = عرض كل الإنجازات.
   DateTime? _month = DateTime(DateTime.now().year, DateTime.now().month);
 
   @override
@@ -25,19 +25,19 @@ class _JarScreenState extends State<JarScreen> {
     return AnimatedBuilder(
       animation: appState,
       builder: (BuildContext context, Widget? _) {
-        final List<DoseLog> logs = appState.takenLogs(month: _month);
-        final Map<String, List<DoseLog>> byDay = <String, List<DoseLog>>{};
-        for (final DoseLog l in logs.reversed) {
-          final DateTime d = l.takenTime;
+        final List<DoneLog> logs = appState.doneLogs(month: _month);
+        final Map<String, List<DoneLog>> byDay = <String, List<DoneLog>>{};
+        for (final DoneLog l in logs.reversed) {
+          final DateTime d = l.doneTime;
           final String key = Fmt.storeDate(d);
-          byDay.putIfAbsent(key, () => <DoseLog>[]).add(l);
+          byDay.putIfAbsent(key, () => <DoneLog>[]).add(l);
         }
 
         return AppBackground(
           child: Scaffold(
             backgroundColor: Colors.transparent,
             appBar: AppBar(
-              title: const Text('العلبة'),
+              title: const Text('جرّة الإنجاز'),
               actions: <Widget>[
                 IconButton(
                   iconSize: 26,
@@ -69,21 +69,21 @@ class _JarScreenState extends State<JarScreen> {
                         SizedBox(
                           height: 340,
                           child: JarView(
-                            pills: logs
+                            tokens: logs
                                 .map(
-                                  (DoseLog l) => JarPill(l.form, l.colorIndex),
+                                  (DoneLog l) => JarToken(l.kind, l.colorIndex),
                                 )
                                 .toList(),
                             dropSignal: appState.lastDropKey,
                             maxDrawn: 220,
                             emptyText: _month == null
-                                ? 'العلبة فارغة\nكل حبة تأخذها ستنزل هنا'
-                                : 'لا توجد حبوب في هذا الشهر',
+                                ? 'الجرّة فارغة\nكل تذكير تنجزه ينزل هنا كشارة'
+                                : 'لا توجد إنجازات في هذا الشهر',
                           ),
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          '${Fmt.n(logs.length)} حبة في العلبة',
+                          '${Fmt.n(logs.length)} شارة في الجرّة',
                           style: const TextStyle(
                             fontSize: 21,
                             fontWeight: FontWeight.w800,
@@ -96,7 +96,7 @@ class _JarScreenState extends State<JarScreen> {
                   const SizedBox(height: 20),
                   if (byDay.isNotEmpty) const SectionTitle('السجل'),
                   ...byDay.entries.map(
-                    (MapEntry<String, List<DoseLog>> e) => Padding(
+                    (MapEntry<String, List<DoneLog>> e) => Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: _DayGroup(
                         day: Fmt.parseDate(e.key),
@@ -150,7 +150,7 @@ class _DayGroup extends StatelessWidget {
   const _DayGroup({required this.day, required this.logs});
 
   final DateTime day;
-  final List<DoseLog> logs;
+  final List<DoneLog> logs;
 
   @override
   Widget build(BuildContext context) {
@@ -176,7 +176,7 @@ class _DayGroup extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  '${Fmt.n(logs.length)} حبة',
+                  '${Fmt.n(logs.length)} إنجاز',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -188,15 +188,15 @@ class _DayGroup extends StatelessWidget {
           ),
           const Divider(height: 20),
           ...logs.map(
-            (DoseLog l) => Padding(
+            (DoneLog l) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
                 children: <Widget>[
-                  PillIcon(form: l.form, colorIndex: l.colorIndex, size: 34),
+                  KindIcon(kind: l.kind, colorIndex: l.colorIndex, size: 34),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      l.medName,
+                      l.title,
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
@@ -204,7 +204,7 @@ class _DayGroup extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    Fmt.timeOf(l.takenTime),
+                    Fmt.timeOf(l.doneTime),
                     style: const TextStyle(
                       fontSize: 16,
                       color: AppColors.muted,
