@@ -2,7 +2,7 @@ name: Verify Dhakkirni privacy update without release
 on:
   push:
     branches: [review/privacy-compliance-dhakkirni]
-    paths: ['.github/workflows/privacy-ci.yml']
+    paths: ['.github/workflows/privacy-ci.yml', 'test/privacy_policy_test.dart', 'lib/**', 'android/**']
 permissions:
   contents: read
 jobs:
