@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Verify actual application source equals build 6401
         run: |
           set -euo pipefail
@@ -49,6 +49,7 @@ jobs:
           import '../lib/data/app_state.dart';
           import '../lib/models/models.dart';
           import '../lib/screens/jar_screen.dart';
+          import '../lib/screens/home_screen.dart';
           import '../lib/screens/lists_screen.dart';
           import '../lib/screens/reminder_form_screen.dart';
 
@@ -88,6 +89,8 @@ jobs:
             }
             if (!appState.loaded || app.navigatorKey.currentState == null) throw StateError('App did not initialize');
             final nav=app.navigatorKey.currentState!;
+            await Future<void>.delayed(const Duration(seconds: 8));
+            unawaited(nav.push<void>(MaterialPageRoute<void>(builder: (_) => const HomeScreen())));
             await Future<void>.delayed(const Duration(seconds: 3));
             print('STORE_CAPTURE_READY=01-home');
             await Future<void>.delayed(const Duration(seconds: 20));
@@ -124,7 +127,35 @@ jobs:
           adb shell wm density 390
           adb shell wm dismiss-keyguard
           adb install -g build/app/outputs/flutter-apk/app-release.apk
+          adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+          adb shell appops set --uid "$pkg" SCHEDULE_EXACT_ALARM allow
           adb shell appops set "$pkg" SCHEDULE_EXACT_ALARM allow
+          adb shell appops set --uid "$pkg" USE_FULL_SCREEN_INTENT allow || true
+          # Validate the actual permission UI rather than merely an app-op command.
+          adb shell am start -W -a android.settings.REQUEST_SCHEDULE_EXACT_ALARM -d "package:$pkg"
+          sleep 3
+          adb shell uiautomator dump /sdcard/permission.xml >/dev/null
+          adb pull /sdcard/permission.xml /tmp/permission.xml >/dev/null
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E,re,subprocess
+          root=E.parse('/tmp/permission.xml').getroot()
+          nodes=[n for n in root.iter('node') if n.get('class','').endswith('Switch')]
+          if not nodes:
+              raise RuntimeError('Exact alarm settings switch not found')
+          s=nodes[0]
+          if s.get('checked')=='false':
+              x1,y1,x2,y2=map(int,re.findall(r'\\d+',s.attrib['bounds']))
+              subprocess.run(['adb','shell','input','tap',str((x1+x2)//2),str((y1+y2)//2)],check=True)
+          PY
+          sleep 2
+          adb shell uiautomator dump /sdcard/permission.xml >/dev/null
+          adb pull /sdcard/permission.xml /tmp/permission.xml >/dev/null
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          root=E.parse('/tmp/permission.xml').getroot()
+          assert any(n.get('class','').endswith('Switch') and n.get('checked')=='true' for n in root.iter('node')), 'Exact alarm permission not granted'
+          PY
+          adb shell input keyevent KEYCODE_BACK
           adb logcat -c
           adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$pkg/.MainActivity"
           mkdir -p docs/store-assets
@@ -135,7 +166,9 @@ jobs:
               sleep 1
             done
             if [[ "$found" != 1 ]]; then adb logcat -d -s flutter:I AndroidRuntime:E | tail -50; exit 1; fi
-            adb shell dumpsys activity activities | grep -F "$pkg" | grep -E 'mResumedActivity|topResumedActivity' || true
+            # Verify active screen belongs to the actual application (not system settings).
+            resumed=$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true)
+            echo "$resumed" | grep -F "$pkg" >/dev/null || { echo "Unexpected foreground screen: $resumed"; exit 1; }
             adb exec-out screencap -p > "docs/store-assets/$screen.png"
           done
           python3 - <<'PY'
@@ -145,7 +178,7 @@ jobs:
           hashes=set()
           for f in files:
               b=f.read_bytes()
-              assert b.startswith(bytes.fromhex('89504e470d0a1a0a')) and len(b)>10_000
+              assert b.startswith(bytes.fromhex('89504e470d0a1a0a')) and len(b)>40_000
               w,h=struct.unpack('>II',b[16:24])
               assert (w,h)==(1080,1920),(f,w,h)
               hashes.add(hashlib.sha256(b).hexdigest())
