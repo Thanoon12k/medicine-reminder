@@ -9,6 +9,7 @@ import '../services/notifications.dart';
 import '../services/speech.dart';
 import '../widgets/common.dart';
 import 'lists_screen.dart';
+import 'privacy_policy_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -35,6 +36,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _notifsOn = n;
       _exactOn = e;
     });
+  }
+
+  Future<void> _changeVoice(bool enabled) async {
+    if (!enabled) {
+      await appState.setVoiceEnabled(false);
+      await Speech.stop();
+      return;
+    }
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تفعيل النطق المحلي؟'),
+        content: const Text(
+          'إذا وافقت، سيمرر ذكرني اسم القائمة وعنوان التذكير إلى محرك تحويل النص إلى كلام في جهازك لقراءتهما. '
+          'يختار التطبيق الصوت العربي المحلي المثبّت والذي لا يتطلب اتصالاً بحسب معلومات المحرك. '
+          'يمكنك إيقاف النطق في أي وقت. تبقى نغمة المنبه العادية تعمل حتى دون النطق.',
+        ),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('أوافق وأفعّل')),
+        ],
+      ),
+    );
+    if (accepted == true && mounted) {
+      await appState.setVoiceEnabled(true, consent: true);
+      await Speech.recheck();
+      if (mounted) setState(() {});
+    }
   }
 
   @override
@@ -248,9 +277,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _SwitchRow(
                         icon: Icons.record_voice_over_outlined,
                         title: 'نطق عنوان التذكير',
-                        subtitle: 'يُقرأ اسم القائمة وعنوان التذكير فوق صوت المنبه',
+                        subtitle: 'اختياري: يُقرأ اسم القائمة وعنوان التذكير بمحرك النطق المحلي في جهازك',
                         value: appState.voiceEnabled,
-                        onChanged: appState.setVoiceEnabled,
+                        onChanged: _changeVoice,
                       ),
                       const Divider(height: 26),
                       Row(
@@ -283,8 +312,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         children: <Widget>[
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed: () =>
-                                  Speech.say('تذكير، الاتصال بأبي'),
+                              onPressed: appState.voiceEnabled
+                                  ? () => Speech.say('تذكير، الاتصال بأبي')
+                                  : null,
                               icon: const Icon(Icons.campaign_outlined, size: 24),
                               label: const Text(
                                 'تجربة النطق',
@@ -411,6 +441,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
 
                 const SectionTitle('عن التطبيق'),
+                SoftCard(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(builder: (_) => const PrivacyPolicyScreen()),
+                  ),
+                  child: const Row(
+                    children: <Widget>[
+                      Icon(Icons.privacy_tip_outlined, size: 30, color: AppColors.primary),
+                      SizedBox(width: 14),
+                      Expanded(child: Text('سياسة الخصوصية | Privacy Policy', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                      Icon(Icons.chevron_left, color: AppColors.muted),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
                 const SoftCard(
                   child: Row(
                     children: <Widget>[
@@ -422,8 +467,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       SizedBox(width: 14),
                       Expanded(
                         child: Text(
-                          'يعمل بدون إنترنت نهائياً.\n'
-                          'كل البيانات محفوظة على هذا الهاتف فقط ولا تُرسل لأي مكان.',
+                          'التذكيرات تعمل بدون إنترنت.\n'
+                          'البيانات محفوظة محلياً، وقد تستخدم خدمات الجهاز للنطق والنسخ الاحتياطي وفق إعداداتك.',
                           style: TextStyle(fontSize: 17, height: 1.6),
                         ),
                       ),
