@@ -29,7 +29,8 @@ class AppState extends ChangeNotifier {
   bool defaultAlarmMode = true;
 
   /// نطق عنوان التذكير صوتياً عند المنبه (إن كانت العربية مثبّتة في الجهاز).
-  bool voiceEnabled = true;
+  bool voiceEnabled = false;
+  bool voicePrivacyConsent = false;
 
   /// مفتاح آخر إنجاز أُضيف — لتشغيل حركة سقوط النجمة داخل الجرّة.
   String? lastDropKey;
@@ -79,7 +80,9 @@ class AppState extends ChangeNotifier {
     snoozeMinutes = int.tryParse(settings['snooze_minutes'] ?? '10') ?? 10;
     textScale = double.tryParse(settings['text_scale'] ?? '1.0') ?? 1.0;
     defaultAlarmMode = (settings['default_alarm'] ?? '1') == '1';
-    voiceEnabled = (settings['voice_enabled'] ?? '1') == '1';
+    // Legacy voice settings are retained; spoken text requires new explicit consent.
+    voicePrivacyConsent = settings['voice_privacy_consent'] == '1';
+    voiceEnabled = voicePrivacyConsent && settings['voice_enabled'] == '1';
     currentCategoryId = int.tryParse(settings['current_category'] ?? '');
 
     categories = await _db.categories();
@@ -530,9 +533,18 @@ class AppState extends ChangeNotifier {
   /// تحديث الواجهة (يُستدعى عند عودة التطبيق للمقدمة).
   void refreshUi() => notifyListeners();
 
-  Future<void> setVoiceEnabled(bool value) async {
-    voiceEnabled = value;
+  Future<void> setVoiceEnabled(bool value, {bool consent = false}) async {
+    if (value && !voicePrivacyConsent && !consent) return;
+    if (value && consent) {
+      await _db.setSetting('voice_privacy_consent', '1');
+      voicePrivacyConsent = true;
+    }
+    if (!value) {
+      await _db.setSetting('voice_privacy_consent', '0');
+      voicePrivacyConsent = false;
+    }
     await _db.setSetting('voice_enabled', value ? '1' : '0');
+    voiceEnabled = value;
     notifyListeners();
   }
 
