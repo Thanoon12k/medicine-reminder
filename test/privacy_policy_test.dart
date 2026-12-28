@@ -27,6 +27,7 @@ void main() {
     expect(find.text('سياسة الخصوصية'), findsOneWidget);
     expect(find.text(privacyPolicyUrl), findsOneWidget);
     expect(find.textContaining('سياسة الخصوصية – ذكرني'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('Privacy Policy – Dhakkirni'), 500);
     expect(find.textContaining('Privacy Policy – Dhakkirni'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
