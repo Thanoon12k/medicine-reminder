@@ -2,8 +2,13 @@
 set -euo pipefail
 pkg=com.thahabi.dhakkirni
 adb install -g build/app/outputs/flutter-apk/app-release.apk
-# Exact alarms are a user-granted app-op (no USE_EXACT_ALARM); grant it like a user would.
-adb shell appops set "$pkg" SCHEDULE_EXACT_ALARM allow
+# Exact alarms are a user-granted app-op (no USE_EXACT_ALARM); grant it like a user would
+# from "Alarms & reminders", then confirm Android recorded it.
+uid=$(adb shell cmd package list packages -U "$pkg" | tr -d '\r' | sed -n "s/^package:$pkg uid:\([0-9]*\).*/\1/p")
+adb shell cmd appops set "$pkg" SCHEDULE_EXACT_ALARM allow
+[[ -n "$uid" ]] && adb shell cmd appops set --uid "$uid" SCHEDULE_EXACT_ALARM allow
+adb shell cmd appops get "$pkg" SCHEDULE_EXACT_ALARM
+sleep 2
 adb logcat -c
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$pkg/.MainActivity"
 for _ in {1..45}; do

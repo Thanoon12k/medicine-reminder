@@ -9,7 +9,12 @@ Future<void> main() async {
   await NotificationService.init(onResponse: (_, _) {});
   if ((await NotificationService.launchPayload()).$1 != null) return;
   if (!await NotificationService.scheduleRebootTest()) {
-    throw StateError('Exact alarms, notifications or boot test unavailable');
+    throw StateError(
+      'Boot test unavailable: ready=${NotificationService.isReady}, '
+      'notifications=${await NotificationService.notificationsEnabled()}, '
+      'exact=${await NotificationService.exactAlarmsAllowed()}, '
+      'error=${NotificationService.lastScheduleError}',
+    );
   }
   final at = DateTime.now().add(const Duration(minutes: 2));
   final reminder = Reminder(id: 1, categoryId: 1, name: 'RebootTest');
