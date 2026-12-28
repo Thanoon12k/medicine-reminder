@@ -3,6 +3,9 @@ on:
   push:
     branches: [store-assets/dhakkirni-6401]
     paths: ['.github/workflows/store-assets-6401.yml']
+concurrency:
+  group: dhakkirni-store-screenshots
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -144,7 +147,7 @@ jobs:
               raise RuntimeError('Exact alarm settings switch not found')
           s=nodes[0]
           if s.get('checked')=='false':
-              x1,y1,x2,y2=map(int,re.findall(r'\\d+',s.attrib['bounds']))
+              x1,y1,x2,y2=map(int,re.findall(r'\d+',s.attrib['bounds']))
               subprocess.run(['adb','shell','input','tap',str((x1+x2)//2),str((y1+y2)//2)],check=True)
           PY
           sleep 2
